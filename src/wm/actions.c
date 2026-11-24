@@ -64,6 +64,11 @@ owm_action_execute(const char *text, unsigned int modifiers, Time time)
 			window_client_minimize(c, 1);
 		break;
 
+	case WINDOW_CENTER:
+		if (c != NULL)
+			window_client_center(c);
+		break;
+
 	case WINDOW_FOCUS_NEXT:
 		focus_cycle_begin(modifiers, time);
 		focus_cycle_step(0, time);

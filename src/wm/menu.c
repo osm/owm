@@ -38,6 +38,7 @@ static Window target;
 static int opened, desktops_open;
 static struct menu_item window_items[] = {{"Resize/Move", "window_move_resize"},
 	{"Maximize", "window_maximize"}, {"Minimize", "window_minimize"},
+	{"Center", "window_center"},
 	{"Remember position", "window_remember_position"},
 	{"Forget position", "window_forget_position"},
 	{"Sticky", "window_sticky"}, {"Fullscreen", "window_fullscreen"},
@@ -83,6 +84,8 @@ enabled(struct menu *m, int index)
 	if (target && m == &main_menu) {
 		int x, y;
 
+		if (strcmp(m->items[index].action, "window_center") == 0)
+			return c != NULL && !c->fullscreen;
 		if (strcmp(m->items[index].action,
 			"window_remember_position") == 0)
 			return window_placement_eligible(c);
@@ -460,12 +463,12 @@ owm_menu_open_window(struct client *c, int x, int y, Time time, int keyboard)
 	string_copy(window_items[1].label,
 		c->max_h || c->max_v ? "Restore" : "Maximize",
 		sizeof(window_items[1].label));
-	string_copy(window_items[6].label,
+	string_copy(window_items[7].label,
 		c->fullscreen ? "Leave fullscreen" : "Fullscreen",
-		sizeof(window_items[6].label));
-	string_copy(window_items[5].label,
+		sizeof(window_items[7].label));
+	string_copy(window_items[6].label,
 		desktop_for_client(c) == -1 ? "Unsticky" : "Sticky",
-		sizeof(window_items[5].label));
+		sizeof(window_items[6].label));
 	open_popup(x, y, time);
 	if (!opened || !keyboard)
 		return;

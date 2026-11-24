@@ -363,6 +363,24 @@ window_client_minimize(struct client *c, int minimize)
 }
 
 void
+window_client_center(struct client *c)
+{
+	struct geometry g;
+
+	if (c->fullscreen)
+		return;
+
+	window_frame_cancel_drag(c);
+	if (c->max_h || c->max_v)
+		window_client_maximize(c, 0, 0);
+	g = c->g;
+	g.x = (wm.width - window_frame_width(c)) / 2;
+	g.y = (desktop_work_height() - window_frame_height(c)) / 2;
+	window_client_constrain_move(&g);
+	window_client_configure(c, g, 0);
+}
+
+void
 window_client_maximize(struct client *c, int horizontal, int vertical)
 {
 	struct geometry g;

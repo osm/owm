@@ -19,7 +19,7 @@ owm_action_parse(const char *text, int *desktop)
 		{"window_fullscreen", WINDOW_FULLSCREEN},
 		{"window_sticky", WINDOW_STICKY},
 		{"window_minimize", WINDOW_MINIMIZE},
-		{"window_menu", WINDOW_MENU},
+		{"window_center", WINDOW_CENTER}, {"window_menu", WINDOW_MENU},
 		{"window_move_resize", WINDOW_MOVE_RESIZE},
 		{"window_remember_position", WINDOW_REMEMBER_POSITION},
 		{"window_forget_position", WINDOW_FORGET_POSITION},

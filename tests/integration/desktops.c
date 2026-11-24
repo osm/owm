@@ -394,7 +394,7 @@ test_sticky_window(void)
 		shortcut(XK_w, Mod4Mask);
 		WAIT(named_popup("owm window menu"));
 		shortcut(XK_Home, 0);
-		for (i = 0; i < 3; i++)
+		for (i = 0; i < 4; i++)
 			shortcut(XK_Down, 0);
 		shortcut(XK_Return, 0);
 		desktop = pass ? 1 : 0xffffffffUL;
@@ -482,8 +482,8 @@ test_desktop_submenu(void)
 			caption(app, CAPTION_MENU);
 			WAIT(named_popup("owm window menu"));
 			menu = attributes(named_popup("owm window menu"));
-			row = (menu.height - 13) / 9;
-			y = menu.y + 3 + 7 * row + row / 2;
+			row = (menu.height - 13) / 10;
+			y = menu.y + 3 + 8 * row + row / 2;
 
 			click(menu.x + menu.width / 2, y);
 			WAIT(named_popup("owm desktop submenu"));
@@ -542,7 +542,7 @@ open_desktop_submenu(void)
 	shortcut(XK_Home, 0);
 
 	/* Forget position is disabled until a position is saved. */
-	for (i = 0; i < 6; i++)
+	for (i = 0; i < 7; i++)
 		shortcut(XK_Down, 0);
 
 	shortcut(XK_Right, 0);

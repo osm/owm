@@ -37,6 +37,7 @@ void	window_client_constrain_move(struct geometry *);
 void	window_client_configure(struct client *, struct geometry, int);
 void	window_client_sync_visibility(void);
 void	window_client_minimize(struct client *, int);
+void	window_client_center(struct client *);
 void	window_client_maximize(struct client *, int, int);
 void	window_client_fullscreen(struct client *, int);
 void	window_client_handle_configure_request(XConfigureRequestEvent *);
