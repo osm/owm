@@ -4,7 +4,6 @@
 
 #include "actions.h"
 #include "memory.h"
-#include "string-util.h"
 #include "utf8.h"
 #include "wm.h"
 
@@ -38,16 +37,16 @@ struct menu {
 };
 
 static struct menu main_menu, desktop_menu;
-static struct menu position_menu, neighbor_menu;
+static struct menu size_menu, position_menu, neighbor_menu;
 static struct menu *leaf;
 static Window target;
 /* Borrowed clients while the neighbor list is open. See owm_menu_forget. */
 static struct client **neighbors;
-static struct menu_item window_items[] = {{"Resize/Move", "window_move_resize"},
-	{"Maximize", "window_maximize"}, {"Minimize", "window_minimize"},
-	{"Position", "positions"}, {"Sticky", "window_sticky"},
-	{"Fullscreen", "window_fullscreen"}, {"Send to desktop", "desktops"},
-	{"", ""}, {"Close", "window_close"}};
+static struct menu_item window_items[] = {{"Size", "size"},
+	{"Position", "positions"}, {"Send to desktop", "desktops"}, {"", ""},
+	{"Close", "window_close"}};
+static struct menu_item size_items[] = {{"Resize", "window_resize"},
+	{"Maximize", "window_maximize"}, {"Minimize", "window_minimize"}};
 static struct menu_item desktop_items[MAX_DESKTOPS];
 
 static const struct {
@@ -64,6 +63,7 @@ enum {
 	POSITION_COUNT = sizeof(positions) / sizeof(*positions)
 };
 
+static const struct menu_item move_item = {"Move", "window_move"};
 static const struct menu_item saved_position_items[] = {{"", ""},
 	{"Remember position", "window_remember_position"},
 	{"Forget position", "window_forget_position"}};
@@ -102,8 +102,13 @@ static void		 handle_key(XKeyEvent *);
 static const struct menu_item *
 action_item(struct menu *m, int index)
 {
-	if (m == &position_menu && index >= POSITION_COUNT)
-		return &saved_position_items[index - POSITION_COUNT];
+	if (m == &position_menu) {
+		if (index == 0)
+			return &move_item;
+		if (index > POSITION_COUNT)
+			return &saved_position_items[index - POSITION_COUNT -
+				1];
+	}
 
 	return m->items != NULL ? &m->items[index] : NULL;
 }
@@ -111,8 +116,15 @@ action_item(struct menu *m, int index)
 static const char *
 item_label(struct menu *m, int index)
 {
-	if (m == &position_menu && index < POSITION_COUNT)
-		return positions[index].label;
+	if (m == &size_menu &&
+		strcmp(m->items[index].action, "window_maximize") == 0) {
+		const struct client *c = window_client_find(target);
+
+		if (c != NULL && (c->max_h || c->max_v))
+			return "Restore";
+	}
+	if (m == &position_menu && index > 0 && index <= POSITION_COUNT)
+		return positions[index - 1].label;
 	if (m == &neighbor_menu)
 		return *neighbors[index]->title ? neighbors[index]->title
 						: "Untitled";
@@ -125,10 +137,12 @@ submenu(struct menu *m, int index)
 {
 	if (!target || index < 0 || index >= m->count)
 		return NULL;
-	if (m == &position_menu && index < POSITION_COUNT &&
-		positions[index].mode >= POSITION_LEFT_OF)
+	if (m == &position_menu && index > 0 && index <= POSITION_COUNT &&
+		positions[index - 1].mode >= POSITION_LEFT_OF)
 		return &neighbor_menu;
 	if (m == &main_menu) {
+		if (strcmp(m->items[index].action, "size") == 0)
+			return &size_menu;
 		if (strcmp(m->items[index].action, "positions") == 0)
 			return &position_menu;
 		if (strcmp(m->items[index].action, "desktops") == 0)
@@ -164,14 +178,14 @@ enabled(struct menu *m, int index)
 	if (m == &neighbor_menu) {
 		struct geometry g;
 		return window_client_position_geometry(c,
-			positions[position_menu.selected].mode,
+			positions[position_menu.selected - 1].mode,
 			neighbors[index], &g);
 	}
 	if (m == &position_menu) {
 		const struct menu_item *item = action_item(m, index);
 		int x, y;
 
-		if (item == NULL)
+		if (item == NULL || item == &move_item)
 			return c != NULL && !c->fullscreen &&
 				(submenu(m, index) == NULL ||
 					next_neighbor(wm.clients) != NULL);
@@ -184,9 +198,11 @@ enabled(struct menu *m, int index)
 		return c != NULL &&
 			(!c->fullscreen || window_placement_eligible(c));
 
-	return target == 0 ||
-		(c != NULL &&
-			(m != &main_menu || index != 0 || !c->fullscreen));
+	if (m == &size_menu &&
+		strcmp(m->items[index].action, "window_resize") == 0)
+		return c != NULL && !c->fullscreen;
+
+	return target == None || c != NULL;
 }
 
 static int
@@ -389,11 +405,13 @@ owm_menu_free(void)
 		wm_draw_destroy_window(main_menu.window);
 	if (desktop_menu.window)
 		wm_draw_destroy_window(desktop_menu.window);
+	if (size_menu.window)
+		wm_draw_destroy_window(size_menu.window);
 	if (position_menu.window)
 		wm_draw_destroy_window(position_menu.window);
 	if (neighbor_menu.window)
 		wm_draw_destroy_window(neighbor_menu.window);
-	main_menu.window = desktop_menu.window = None;
+	main_menu.window = desktop_menu.window = size_menu.window = None;
 	position_menu.window = neighbor_menu.window = None;
 }
 
@@ -532,8 +550,12 @@ open_submenu(struct menu *parent, int keyboard)
 		child->count = wm.config.desktops;
 		name = "owm desktop submenu";
 		initial = desktop_for_client(window_client_find(target));
+	} else if (child == &size_menu) {
+		child->items = size_items;
+		child->count = sizeof(size_items) / sizeof(*size_items);
+		name = "owm size submenu";
 	} else if (child == &position_menu) {
-		child->count = POSITION_COUNT +
+		child->count = 1 + POSITION_COUNT +
 			sizeof(saved_position_items) /
 				sizeof(*saved_position_items);
 		name = "owm position submenu";
@@ -605,15 +627,6 @@ owm_menu_open_window(struct client *c, int x, int y, Time time, int keyboard)
 	target = c->window;
 	main_menu.items = window_items;
 	main_menu.count = sizeof(window_items) / sizeof(*window_items);
-	string_copy(window_items[1].label,
-		c->max_h || c->max_v ? "Restore" : "Maximize",
-		sizeof(window_items[1].label));
-	string_copy(window_items[5].label,
-		c->fullscreen ? "Leave fullscreen" : "Fullscreen",
-		sizeof(window_items[5].label));
-	string_copy(window_items[4].label,
-		desktop_for_client(c) == -1 ? "Unsticky" : "Sticky",
-		sizeof(window_items[4].label));
 	open_popup(x, y, time);
 	if (leaf == NULL || !keyboard)
 		return;
@@ -660,8 +673,9 @@ activate(struct menu *m, int index, Time time)
 			m == &neighbor_menu ? neighbors[index] : NULL;
 		enum window_position_mode mode;
 
-		mode = positions[other != NULL ? position_menu.selected : index]
-			.mode;
+		if (other != NULL)
+			index = position_menu.selected;
+		mode = positions[index - 1].mode;
 		owm_menu_close();
 		window_client_focus(c, time);
 		window_client_position(c, mode, other);
@@ -674,7 +688,7 @@ activate(struct menu *m, int index, Time time)
 
 		c = window_client_find(target);
 
-		if (m == &position_menu) {
+		if (m == &position_menu && item != &move_item) {
 			if (!window_placement_save(c,
 				strcmp(action, "window_forget_position") ==
 					0)) {

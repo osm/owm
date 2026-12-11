@@ -375,10 +375,12 @@ test_window_appearance(void)
 		screenshot(size == 10 ? "appearance-caption-menu"
 				: "appearance-large-caption-menu");
 		shortcut(XK_Home, 0);
+		shortcut(XK_Right, 0);
+		WAIT(named_popup("owm size submenu"));
 		shortcut(XK_Return, 0);
-		WAIT(named_popup("owm resize/move"));
+		WAIT(named_popup("owm resize"));
 		shortcut(XK_Escape, 0);
-		WAIT(!named_popup("owm resize/move"));
+		WAIT(!named_popup("owm resize"));
 		caption(app, CAPTION_MENU);
 		WAIT(named_popup("owm window menu"));
 		shortcut(XK_End, 0);

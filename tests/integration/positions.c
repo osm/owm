@@ -14,7 +14,7 @@ test_center_window(void)
 {
 	Window app, frame;
 	XWindowAttributes original, menu, sub;
-	int setting, pass, i, x, y, row;
+	int setting, pass, x, y, row;
 
 	for (setting = 0; setting < 2; setting++) {
 		write_config("restore_session = false\n"
@@ -40,22 +40,22 @@ test_center_window(void)
 			WAIT(named_popup("owm window menu"));
 			if (pass) {
 				shortcut(XK_Home, 0);
-				for (i = 0; i < 3; i++)
-					shortcut(XK_Down, 0);
+				shortcut(XK_Down, 0);
 				shortcut(XK_Right, 0);
 				WAIT(named_popup("owm position submenu"));
+				shortcut(XK_Down, 0);
 				shortcut(XK_Return, 0);
 			} else {
 				menu = attributes(
 					named_popup("owm window menu"));
-				row = (menu.height - 13) / 8;
+				row = (menu.height - 13) / 4;
 				click(menu.x + menu.width / 2,
-					menu.y + 3 + 3 * row + row / 2);
+					menu.y + 3 + row + row / 2);
 				WAIT(named_popup("owm position submenu"));
 				sub = attributes(
 					named_popup("owm position submenu"));
 				click(sub.x + sub.width / 2,
-					sub.y + 3 + row / 2);
+					sub.y + 3 + row + row / 2);
 			}
 			WAIT(!named_popup("owm window menu"));
 			WAIT(attributes(frame).x == x &&
@@ -92,13 +92,9 @@ test_center_window(void)
 static void
 open_positions(void)
 {
-	int i;
-
 	shortcut(XK_w, Mod4Mask);
 	WAIT(named_popup("owm window menu"));
-	shortcut(XK_End, 0);
-	for (i = 0; i < 4; i++)
-		shortcut(XK_Up, 0);
+	shortcut(XK_Down, 0);
 	shortcut(XK_Right, 0);
 	WAIT(named_popup("owm position submenu"));
 }
@@ -111,9 +107,9 @@ click_position(int index)
 
 	open_positions();
 	menu = attributes(named_popup("owm position submenu"));
-	row = (menu.height - 13) / 11;
+	row = (menu.height - 13) / 12;
 	click(menu.x + menu.width / 2, menu.y + 3 + index * row + row / 2);
-	if (index >= 5)
+	if (index >= 6)
 		WAIT(named_popup("owm window list"));
 
 	return row;
@@ -163,23 +159,23 @@ test_position_window(void)
 		right = attributes(root).width - size.width - gap;
 		bottom = attributes(taskbar_window()).y - size.height - gap;
 
-		click_position(1);
-		check_position(frame, size, gap, gap);
 		click_position(2);
-		check_position(frame, size, right, gap);
+		check_position(frame, size, gap, gap);
 		click_position(3);
-		check_position(frame, size, gap, bottom);
+		check_position(frame, size, right, gap);
 		click_position(4);
+		check_position(frame, size, gap, bottom);
+		click_position(5);
 		check_position(frame, size, right, bottom);
 
-		row = click_position(5);
+		row = click_position(6);
 		list = attributes(named_popup("owm window list"));
 		CHECK(list.height == 6 + 2 * row);
 		click(list.x + list.width / 2, list.y + 3 + row + row / 2);
 		check_position(
 			frame, size, anchor.x - size.width - gap, anchor.y);
 
-		click_position(6);
+		click_position(7);
 		list = attributes(named_popup("owm window list"));
 		/*
 		 * Above the first window would place the titlebar off screen.
@@ -190,12 +186,12 @@ test_position_window(void)
 		check_position(
 			frame, size, anchor.x, anchor.y - size.height - gap);
 
-		click_position(7);
+		click_position(8);
 		shortcut(XK_End, 0);
 		shortcut(XK_Return, 0);
 		check_position(
 			frame, size, anchor.x + anchor.width + gap, anchor.y);
-		click_position(8);
+		click_position(9);
 		shortcut(XK_End, 0);
 		shortcut(XK_Return, 0);
 		check_position(
@@ -206,7 +202,7 @@ test_position_window(void)
 		WAIT(count_clients() == 3);
 
 		/* Removing a listed window backs out one level safely. */
-		click_position(8);
+		click_position(9);
 		XDestroyWindow(dpy, other);
 		XFlush(dpy);
 		WAIT(count_clients() == 2);
@@ -268,8 +264,8 @@ position_menu(int forget)
 
 	open_positions();
 	sub = attributes(named_popup("owm position submenu"));
-	row = (sub.height - 13) / 11;
-	separator_y = sub.y + 3 + 9 * row;
+	row = (sub.height - 13) / 12;
+	separator_y = sub.y + 3 + 10 * row;
 	click(sub.x + sub.width / 2, separator_y + 3);
 	CHECK(named_popup("owm position submenu"));
 	if (forget) {

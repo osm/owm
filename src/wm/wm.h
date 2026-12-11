@@ -205,7 +205,7 @@ void	window_frame_reset_click(void);
 /* Forget a departing client's drag and double click state. */
 void	window_frame_forget(const struct client *);
 
-int	window_move_begin(struct client *, Time);
+int	window_move_begin(struct client *, int, Time);
 int	window_move_active(void);
 int	window_move_event(XEvent *);
 void	window_move_finish(int);

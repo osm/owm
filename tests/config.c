@@ -143,6 +143,9 @@ test_actions(void)
 	assert(desktop == MAX_DESKTOPS);
 	snprintf(action, sizeof(action), "desktop_switch %d", MAX_DESKTOPS + 1);
 	assert(owm_action_parse(action, &desktop) == INVALID);
+	assert(owm_action_parse("window_move", &desktop) == WINDOW_MOVE);
+	assert(owm_action_parse("window_resize", &desktop) == WINDOW_RESIZE);
+	assert(owm_action_parse("window_move_resize", &desktop) == WINDOW_MOVE);
 	assert(owm_action_parse("exec \t", &desktop) == INVALID);
 	assert(owm_action_parse("exec printf hello | cat", &desktop) == EXEC);
 }

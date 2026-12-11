@@ -6,6 +6,7 @@ static void	check_move_steps(Window app, int step);
 static void	check_move_fullscreen(Window app, int step);
 static void	check_coordinate_entry(Window app, const char *image_name);
 static void	check_mouse_move(Window app, int step, int resize_step);
+static void	click_size_item(Window app, int index);
 static void	check_move_maximized(Window app);
 static void	check_fixed_size(Window app);
 static void	check_close_during_move(Window app);
@@ -15,8 +16,11 @@ start_keyboard_move(void)
 {
 	shortcut(XK_w, Mod4Mask);
 	WAIT(named_popup("owm window menu"));
+	shortcut(XK_Down, 0);
+	shortcut(XK_Right, 0);
+	WAIT(named_popup("owm position submenu"));
 	shortcut(XK_Return, 0);
-	WAIT(named_popup("owm resize/move"));
+	WAIT(named_popup("owm move"));
 	CHECK(!named_popup("owm window menu"));
 }
 
@@ -42,18 +46,37 @@ check_move_steps(Window app, int step)
 	shortcut(XK_Down, ShiftMask);
 	WAIT(attributes(frame).x == initial.x + step &&
 		attributes(frame).y == initial.y + 1);
-	shortcut(XK_Right, ControlMask | ShiftMask);
-	WAIT(attributes(app).width == content.width + 8);
-	shortcut(XK_Down, ControlMask | ShiftMask);
-	WAIT(attributes(app).height == content.height + 10);
-	shortcut(XK_Left, ControlMask | ShiftMask);
-	WAIT(attributes(app).width == content.width);
+	CHECK(attributes(app).width == content.width &&
+		attributes(app).height == content.height);
 	screenshot(step == 13 ? "custom-keyboard-move" : "keyboard-move");
 	shortcut(XK_Escape, 0);
-	WAIT(!named_popup("owm resize/move"));
+	WAIT(!named_popup("owm move"));
 	CHECK(attributes(frame).x == initial.x &&
-		attributes(frame).y == initial.y &&
-		attributes(app).width == content.width &&
+		attributes(frame).y == initial.y);
+
+	click_size_item(app, 0);
+	WAIT(named_popup("owm resize"));
+	shortcut(XK_Right, ShiftMask);
+	WAIT(attributes(app).width == content.width + 8);
+	shortcut(XK_Down, ShiftMask);
+	WAIT(attributes(app).height == content.height + 10);
+	shortcut(XK_Left, ShiftMask);
+	WAIT(attributes(app).width == content.width);
+	shortcut(XK_Tab, 0);
+	type_command("0");
+	shortcut(XK_Return, 0);
+	CHECK(named_popup("owm resize"));
+	shortcut(XK_a, ControlMask);
+	type_command("401");
+	shortcut(XK_Tab, 0);
+	type_command("201");
+	shortcut(XK_Tab, 0);
+	WAIT(attributes(app).width == 396 && attributes(app).height == 194);
+	CHECK(attributes(frame).x == initial.x &&
+		attributes(frame).y == initial.y);
+	shortcut(XK_Escape, 0);
+	WAIT(!named_popup("owm resize"));
+	CHECK(attributes(app).width == content.width &&
 		attributes(app).height == content.height);
 }
 
@@ -74,7 +97,7 @@ check_move_fullscreen(Window app, int step)
 	WAIT(attributes(frame).x == initial.x + step);
 	message(app, "_NET_WM_STATE", 1, atom("_NET_WM_STATE_FULLSCREEN"), 0);
 	WAIT(state(app, "_NET_WM_STATE_FULLSCREEN"));
-	WAIT(!named_popup("owm resize/move"));
+	WAIT(!named_popup("owm move"));
 	check_fullscreen(app);
 	CHECK(XGrabKeyboard(dpy, app, False, GrabModeAsync, GrabModeAsync,
 		CurrentTime) == GrabSuccess);
@@ -110,7 +133,7 @@ check_coordinate_entry(Window app, const char *image_name)
 	shortcut(XK_Tab, 0);
 	type_command("123");
 	shortcut(XK_Return, 0);
-	WAIT(!named_popup("owm resize/move"));
+	WAIT(!named_popup("owm move"));
 	WAIT(attributes(frame).x == 321 && attributes(frame).y == 123);
 	XMoveWindow(dpy, app, initial.x, initial.y);
 	XFlush(dpy);
@@ -118,20 +141,20 @@ check_coordinate_entry(Window app, const char *image_name)
 		attributes(frame).y == initial.y);
 
 	start_keyboard_move();
-	helper = attributes(named_popup("owm resize/move"));
+	helper = attributes(named_popup("owm move"));
 	click(helper.x + 40, helper.y + 6 + (helper.height - 12) / 4 + 8);
 	type_command("999999999999");
 	shortcut(XK_Return, 0);
-	CHECK(named_popup("owm resize/move"));
+	CHECK(named_popup("owm move"));
 	CHECK(attributes(frame).x == initial.x &&
 		attributes(frame).y == initial.y);
 	shortcut(XK_a, ControlMask);
 	shortcut(XK_BackSpace, 0);
 	shortcut(XK_Return, 0);
-	CHECK(named_popup("owm resize/move"));
+	CHECK(named_popup("owm move"));
 	type_command("oops");
 	shortcut(XK_Return, 0);
-	CHECK(named_popup("owm resize/move"));
+	CHECK(named_popup("owm move"));
 	shortcut(XK_a, ControlMask);
 	type_command("-12");
 	click(helper.x + helper.width / 2 + 40,
@@ -141,7 +164,7 @@ check_coordinate_entry(Window app, const char *image_name)
 	WAIT(attributes(frame).x == -12 && attributes(frame).y == 42);
 	screenshot(image_name);
 	shortcut(XK_Escape, 0);
-	WAIT(!named_popup("owm resize/move"));
+	WAIT(!named_popup("owm move"));
 	CHECK(attributes(frame).x == initial.x &&
 		attributes(frame).y == initial.y);
 
@@ -151,7 +174,7 @@ check_coordinate_entry(Window app, const char *image_name)
 	shortcut(XK_Tab, 0);
 	type_command("-32700");
 	shortcut(XK_Return, 0);
-	WAIT(!named_popup("owm resize/move"));
+	WAIT(!named_popup("owm move"));
 	CHECK(attributes(frame).x == 1280 - 48 && attributes(frame).y == 0);
 	XMoveWindow(dpy, app, initial.x, initial.y);
 	XFlush(dpy);
@@ -180,17 +203,24 @@ check_mouse_move(Window app, int step, int resize_step)
 	WAIT(named_popup("owm window menu"));
 	screenshot(step == 13 ? "custom-window-menu" : "window-menu");
 	shortcut(XK_Home, 0);
+	shortcut(XK_Down, 0);
+	shortcut(XK_Right, 0);
+	WAIT(named_popup("owm position submenu"));
 	shortcut(XK_Return, 0);
-	WAIT(named_popup("owm resize/move"));
+	WAIT(named_popup("owm move"));
 	shortcut(XK_Left, ShiftMask);
 	shortcut(XK_Up, 0);
-	shortcut(XK_Right, ControlMask);
+	shortcut(XK_Return, 0);
+	WAIT(!named_popup("owm move"));
+	shortcut(XK_r, Mod4Mask);
+	WAIT(named_popup("owm resize"));
+	shortcut(XK_Right, 0);
 
 	growth = (resize_step + 7) / 8 * 8;
 
 	WAIT(attributes(app).width == content.width + growth);
 	shortcut(XK_Return, 0);
-	WAIT(!named_popup("owm resize/move"));
+	WAIT(!named_popup("owm resize"));
 	CHECK(attributes(frame).x == initial.x - 1 &&
 		attributes(frame).y == initial.y - step);
 	CHECK(XGrabKeyboard(dpy, root, False, GrabModeAsync, GrabModeAsync,
@@ -200,6 +230,24 @@ check_mouse_move(Window app, int step, int resize_step)
 		GrabModeAsync, None, None, CurrentTime) == GrabSuccess);
 	XUngrabPointer(dpy, CurrentTime);
 	XFlush(dpy);
+}
+
+static void
+click_size_item(Window app, int index)
+{
+	XWindowAttributes menu, sub;
+	int row;
+
+	caption(app, CAPTION_MENU);
+	WAIT(named_popup("owm window menu"));
+	menu = attributes(named_popup("owm window menu"));
+	row = (menu.height - 13) / 4;
+	window_move_pointer(menu.x + menu.width / 2, menu.y + 3 + row / 2);
+	WAIT(named_popup("owm size submenu"));
+	sub = attributes(named_popup("owm size submenu"));
+	CHECK(sub.height == 6 + 3 * row);
+	click(sub.x + sub.width / 2, sub.y + 3 + index * row + row / 2);
+	WAIT(!named_popup("owm window menu"));
 }
 
 static void
@@ -215,7 +263,7 @@ check_move_maximized(Window app)
 	 */
 	saved = attributes(frame);
 
-	shortcut(XK_m, Mod4Mask | ShiftMask);
+	click_size_item(app, 1);
 	WAIT(state(app, "_NET_WM_STATE_MAXIMIZED_VERT"));
 	start_keyboard_move();
 	shortcut(XK_Right, 0);
@@ -232,7 +280,7 @@ check_move_maximized(Window app)
 	CHECK(attributes(frame).x == 321 && attributes(frame).y == 123);
 	shortcut(XK_Escape, 0);
 	WAIT(state(app, "_NET_WM_STATE_MAXIMIZED_VERT"));
-	shortcut(XK_m, Mod4Mask | ShiftMask);
+	click_size_item(app, 1);
 	WAIT(!state(app, "_NET_WM_STATE_MAXIMIZED_VERT"));
 	CHECK(attributes(frame).x == saved.x &&
 		attributes(frame).width == saved.width);
@@ -258,12 +306,12 @@ check_fixed_size(Window app)
 	XFlush(dpy);
 	WAIT(attributes(app).width == 200 && attributes(app).height == 120);
 	shortcut(XK_r, Mod4Mask);
-	WAIT(named_popup("owm resize/move"));
-	shortcut(XK_Right, ControlMask);
-	shortcut(XK_Up, ControlMask | ShiftMask);
+	WAIT(named_popup("owm resize"));
+	shortcut(XK_Right, 0);
+	shortcut(XK_Up, ShiftMask);
 	CHECK(attributes(app).width == 200 && attributes(app).height == 120);
 	shortcut(XK_Return, 0);
-	WAIT(!named_popup("owm resize/move"));
+	WAIT(!named_popup("owm resize"));
 }
 
 static void
@@ -286,7 +334,7 @@ check_close_during_move(Window app)
 	start_keyboard_move();
 	XDestroyWindow(dpy, app);
 	XFlush(dpy);
-	WAIT(count_clients() == 0 && !named_popup("owm resize/move"));
+	WAIT(count_clients() == 0 && !named_popup("owm move"));
 	shortcut(XK_p, Mod4Mask);
 	WAIT(find_instance("owm-run"));
 	shortcut(XK_Escape, 0);
@@ -307,7 +355,7 @@ test_keyboard_move(void)
 			"move_step = %d\nresize_step = %d\n"
 			"resize_step = 0\nmove_step = 101\n"
 			"focus_follows_mouse = perhaps\nunknown_option = true\n"
-			"bind = \"Super+r window_move_resize\"\n",
+			"bind = \"Super+r window_resize\"\n",
 			step, resize_step);
 		start_wm();
 		shortcut(XK_w, Mod4Mask);
@@ -324,6 +372,10 @@ test_keyboard_move(void)
 				: "coordinate-input");
 		check_mouse_move(app, step, resize_step);
 		check_move_maximized(app);
+		click_size_item(app, 2);
+		WAIT(state(app, "_NET_WM_STATE_HIDDEN"));
+		message(app, "_NET_ACTIVE_WINDOW", 1, CurrentTime, 0);
+		WAIT(!state(app, "_NET_WM_STATE_HIDDEN"));
 		check_fixed_size(app);
 		check_close_during_move(app);
 		stop_wm();

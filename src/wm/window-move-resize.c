@@ -16,24 +16,26 @@ static struct {
 	int			y;
 	int			row;
 	int			active;
+	int			resizing;
 	int			edited;
 	int			invalid;
 	struct ui		ui;
-	struct text_input	coordinates[2];
+	struct text_input	entries[2];
 	struct ui_rect		fields[2];
 } moving;
 
 static const char hint_controls[] =
-	"Click/Tab: X/Y or arrow controls | Enter: accept | Esc: cancel";
+	"Click or Tab to select fields | Enter to accept | Esc to cancel";
 
 static void	create_hint(void);
 static void	draw_hint(void);
 static int	resize_step(struct client *, int, int);
-static void	sync_coordinates(void);
-static int	apply_coordinates(void);
+static void	sync_values(void);
+static void	apply_geometry(struct geometry);
+static int	apply_values(void);
 static void	handle_button(XButtonEvent *);
 static void	cycle_field(int);
-static void	edit_coordinate(KeySym, unsigned int, const char *, int);
+static void	edit_value(KeySym, unsigned int, const char *, int);
 static void	handle_arrow(KeySym, unsigned int);
 static void	handle_key(XKeyEvent *);
 
@@ -44,16 +46,18 @@ window_move_active(void)
 }
 
 static void
-sync_coordinates(void)
+sync_values(void)
 {
-	int i;
+	struct geometry g = moving.client->g;
+	int i, values[2];
 
+	values[0] = moving.resizing ? g.w : g.x;
+	values[1] = moving.resizing ? g.h : g.y;
 	for (i = 0; i < 2; i++) {
 		struct text_input *entry = NULL;
 
-		entry = &moving.coordinates[i];
-		snprintf(entry->text, sizeof(entry->text), "%d",
-			i ? moving.client->g.y : moving.client->g.x);
+		entry = &moving.entries[i];
+		snprintf(entry->text, sizeof(entry->text), "%d", values[i]);
 		entry->cursor = strlen(entry->text);
 		entry->offset = 0;
 		entry->selected = 0;
@@ -61,8 +65,20 @@ sync_coordinates(void)
 	moving.edited = moving.invalid = 0;
 }
 
+static void
+apply_geometry(struct geometry g)
+{
+	if (moving.resizing)
+		window_client_constrain_size(moving.client, &g.w, &g.h);
+	else
+		window_client_constrain_move(&g);
+	window_client_configure(moving.client, g, 0);
+	XRaiseWindow(wm.display, moving.hint);
+	sync_values();
+}
+
 static int
-apply_coordinates(void)
+apply_values(void)
 {
 	struct client *c = NULL;
 	struct geometry g;
@@ -72,8 +88,9 @@ apply_coordinates(void)
 		return 1;
 
 	for (i = 0; i < 2; i++) {
-		if (parse_integer(moving.coordinates[i].text,
-			-WM_GEOMETRY_LIMIT, WM_GEOMETRY_LIMIT, &values[i]))
+		if (parse_integer(moving.entries[i].text,
+			moving.resizing ? 1 : -WM_GEOMETRY_LIMIT,
+			WM_GEOMETRY_LIMIT, &values[i]))
 			continue;
 		moving.active = i;
 		moving.invalid = 1;
@@ -85,12 +102,14 @@ apply_coordinates(void)
 	if (c->max_h || c->max_v)
 		window_client_maximize(c, 0, 0);
 	g = c->g;
-	g.x = values[0];
-	g.y = values[1];
-	window_client_constrain_move(&g);
-	window_client_configure(c, g, 0);
-	XRaiseWindow(wm.display, moving.hint);
-	sync_coordinates();
+	if (moving.resizing) {
+		g.w = values[0];
+		g.h = values[1];
+	} else {
+		g.x = values[0];
+		g.y = values[1];
+	}
+	apply_geometry(g);
 
 	return 1;
 }
@@ -108,11 +127,14 @@ draw_hint(void)
 	canvas.window = moving.hint;
 	if (moving.invalid)
 		snprintf(geometry, sizeof(geometry),
-			"Enter whole-number X/Y coordinates (%d to %d).",
-			-WM_GEOMETRY_LIMIT, WM_GEOMETRY_LIMIT);
+			"Enter whole numbers from %d to %d.",
+			moving.resizing ? 1 : -WM_GEOMETRY_LIMIT,
+			WM_GEOMETRY_LIMIT);
+	else if (moving.resizing)
+		snprintf(geometry, sizeof(geometry), "Resize: %d x %d", g.w,
+			g.h);
 	else
-		snprintf(geometry, sizeof(geometry),
-			"Resize/Move: %d,%d  %d x %d", g.x, g.y, g.w, g.h);
+		snprintf(geometry, sizeof(geometry), "Move: %d,%d", g.x, g.y);
 	wm_draw_box(moving.hint, 0, 0, moving.width, moving.height, 0);
 	wm_draw_text(moving.hint, 8, 6, moving.width - 16, moving.row, geometry,
 		wm.colors[BLACK]);
@@ -121,15 +143,18 @@ draw_hint(void)
 
 		r = moving.fields[i];
 		wm_draw_text(moving.hint, r.x - 24, r.y, 24, r.height,
-			i ? "Y:" : "X:", wm.colors[BLACK]);
+			moving.resizing ? (i ? "H:" : "W:") : (i ? "Y:" : "X:"),
+			wm.colors[BLACK]);
 		ui_rect(canvas, r.x, r.y, r.width, r.height, wm.colors[WHITE]);
 		ui_bevel(canvas, r.x, r.y, r.width, r.height, 1);
 		text_input_draw(
-			canvas, r, &moving.coordinates[i], moving.active == i);
+			canvas, r, &moving.entries[i], moving.active == i);
 	}
 	wm_draw_text(moving.hint, 8, 6 + 2 * moving.row, moving.width - 16,
 		moving.row,
-		"Arrows: move | Ctrl: resize | Shift: fine (outside fields)",
+		moving.resizing
+			? "Arrow keys resize | Hold Shift for fine adjustment"
+			: "Arrow keys move | Hold Shift for fine adjustment",
 		wm.colors[BLACK]);
 	wm_draw_text(moving.hint, 8, 6 + 3 * moving.row, moving.width - 16,
 		moving.row, hint_controls, wm.colors[BLACK]);
@@ -187,7 +212,7 @@ create_hint(void)
 		moving.fields[i].width = moving.width / 2 - 40;
 		moving.fields[i].height = moving.row - 2;
 	}
-	sync_coordinates();
+	sync_values();
 
 	y = (wm.height - moving.height) / 2;
 
@@ -204,13 +229,14 @@ create_hint(void)
 		moving.width, moving.height, 0, CopyFromParent, InputOutput,
 		CopyFromParent, CWOverrideRedirect | CWBackPixel | CWEventMask,
 		&attributes);
-	XStoreName(wm.display, moving.hint, "owm resize/move");
+	XStoreName(wm.display, moving.hint,
+		moving.resizing ? "owm resize" : "owm move");
 	XMapRaised(wm.display, moving.hint);
 	draw_hint();
 }
 
 int
-window_move_begin(struct client *c, Time time)
+window_move_begin(struct client *c, int resizing, Time time)
 {
 	if (c == NULL || !window_client_visible(c) || c->fullscreen ||
 		window_frame_drag_active() || window_move_active())
@@ -233,6 +259,7 @@ window_move_begin(struct client *c, Time time)
 
 	window_frame_reset_click();
 	moving.client = c;
+	moving.resizing = resizing;
 	window_state_snapshot(c, &moving.saved);
 
 	create_hint();
@@ -276,20 +303,20 @@ handle_button(XButtonEvent *event)
 			continue;
 		if (moving.active != i) {
 			if (moving.active >= 0)
-				moving.coordinates[moving.active].selected = 0;
-			moving.coordinates[i].selected = 1;
+				moving.entries[moving.active].selected = 0;
+			moving.entries[i].selected = 1;
 		} else
-			text_input_click(&moving.coordinates[i], wm.font,
+			text_input_click(&moving.entries[i], wm.font,
 				moving.fields[i], event->x_root - moving.x);
 		moving.active = i;
 		draw_hint();
 		return;
 	}
-	if (!apply_coordinates())
+	if (!apply_values())
 		return;
 
 	moving.active = -1;
-	moving.coordinates[0].selected = moving.coordinates[1].selected = 0;
+	moving.entries[0].selected = moving.entries[1].selected = 0;
 	draw_hint();
 }
 
@@ -303,23 +330,23 @@ cycle_field(int backward)
 		next = 1;
 	if (next > 1)
 		next = -1;
-	if (next < 0 && !apply_coordinates())
+	if (next < 0 && !apply_values())
 		return;
 	if (moving.active >= 0)
-		moving.coordinates[moving.active].selected = 0;
+		moving.entries[moving.active].selected = 0;
 	moving.active = next;
 	if (next >= 0)
-		moving.coordinates[next].selected = 1;
+		moving.entries[next].selected = 1;
 	draw_hint();
 }
 
 static void
-edit_coordinate(KeySym key, unsigned int state, const char *text, int length)
+edit_value(KeySym key, unsigned int state, const char *text, int length)
 {
 	struct text_input *entry = NULL;
 	char old_text[32];
 
-	entry = &moving.coordinates[moving.active];
+	entry = &moving.entries[moving.active];
 	string_copy(old_text, entry->text, sizeof(old_text));
 	if (length > 0 &&
 		(entry->selected ? 0 : strlen(entry->text)) + (size_t)length >=
@@ -376,10 +403,9 @@ handle_arrow(KeySym key, unsigned int state)
 	g = c->g;
 	fine = state & ShiftMask;
 
-	if (state & ControlMask) {
+	if (moving.resizing) {
 		g.w += dx * resize_step(c, 1, fine);
 		g.h += dy * resize_step(c, 0, fine);
-		window_client_constrain_size(c, &g.w, &g.h);
 	} else {
 		int step;
 
@@ -387,13 +413,9 @@ handle_arrow(KeySym key, unsigned int state)
 
 		g.x += dx * step;
 		g.y += dy * step;
-
-		window_client_constrain_move(&g);
 	}
 
-	window_client_configure(c, g, 0);
-	XRaiseWindow(wm.display, moving.hint);
-	sync_coordinates();
+	apply_geometry(g);
 	draw_hint();
 }
 
@@ -412,7 +434,7 @@ handle_key(XKeyEvent *event)
 		return;
 	case XK_Return:
 	case XK_KP_Enter:
-		if (apply_coordinates())
+		if (apply_values())
 			window_move_finish(0);
 		return;
 	case XK_Tab:
@@ -424,7 +446,7 @@ handle_key(XKeyEvent *event)
 	}
 
 	if (moving.active >= 0) {
-		edit_coordinate(key, event->state, text, length);
+		edit_value(key, event->state, text, length);
 		return;
 	}
 

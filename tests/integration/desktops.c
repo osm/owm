@@ -377,8 +377,9 @@ test_sticky_window(void)
 {
 	Window app, dialog;
 	unsigned long desktop;
-	int pass, i;
+	int pass;
 
+	write_config("bind = \"Super+t window_sticky\"\n");
 	start_wm();
 	app = make_window("sticky", "Sticky window", 0);
 	dialog = make_window("sticky-dialog", "Sticky dialog", 0);
@@ -391,18 +392,12 @@ test_sticky_window(void)
 	for (pass = 0; pass < 2; pass++) {
 		message(dialog, "_NET_ACTIVE_WINDOW", 1, CurrentTime, 0);
 		WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == dialog);
-		shortcut(XK_w, Mod4Mask);
-		WAIT(named_popup("owm window menu"));
-		shortcut(XK_Home, 0);
-		for (i = 0; i < 4; i++)
-			shortcut(XK_Down, 0);
-		shortcut(XK_Return, 0);
+		shortcut(XK_t, Mod4Mask);
 		desktop = pass ? 1 : 0xffffffffUL;
 		WAIT((value(app, "_NET_WM_DESKTOP", XA_CARDINAL) &
 			0xffffffffUL) == desktop &&
 			(value(dialog, "_NET_WM_DESKTOP", XA_CARDINAL) &
 				0xffffffffUL) == desktop);
-		WAIT(!named_popup("owm window menu"));
 		message(root, "_NET_CURRENT_DESKTOP", pass ? 0 : 1, CurrentTime,
 			0);
 		WAIT(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) ==
@@ -482,8 +477,8 @@ test_desktop_submenu(void)
 			caption(app, CAPTION_MENU);
 			WAIT(named_popup("owm window menu"));
 			menu = attributes(named_popup("owm window menu"));
-			row = (menu.height - 13) / 8;
-			y = menu.y + 3 + 6 * row + row / 2;
+			row = (menu.height - 13) / 4;
+			y = menu.y + 3 + 2 * row + row / 2;
 
 			click(menu.x + menu.width / 2, y);
 			WAIT(named_popup("owm desktop submenu"));
@@ -535,15 +530,10 @@ test_desktop_submenu(void)
 static void
 open_desktop_submenu(void)
 {
-	int i;
-
 	shortcut(XK_w, Mod4Mask);
 	WAIT(named_popup("owm window menu"));
-	shortcut(XK_Home, 0);
-
-	for (i = 0; i < 6; i++)
-		shortcut(XK_Down, 0);
-
+	shortcut(XK_End, 0);
+	shortcut(XK_Up, 0);
 	shortcut(XK_Right, 0);
 	WAIT(named_popup("owm desktop submenu"));
 }

@@ -24,8 +24,9 @@ owm_action_execute(const char *text, unsigned int modifiers, Time time)
 				c->g.y + window_frame_top(), time, 1);
 		break;
 
-	case WINDOW_MOVE_RESIZE:
-		return window_move_begin(c, time);
+	case WINDOW_MOVE:
+	case WINDOW_RESIZE:
+		return window_move_begin(c, action == WINDOW_RESIZE, time);
 
 	case WINDOW_REMEMBER_POSITION:
 		return window_placement_save(c, 0);
