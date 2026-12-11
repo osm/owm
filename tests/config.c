@@ -77,6 +77,7 @@ test_config_file(void)
 	assert(config.taskbar_hide_empty_desktops);
 	assert(config.taskbar_hide_single_desktop);
 	assert(config.desktops == 8);
+	assert(config.position_gap == 10);
 	owm_config_bindings_free(&config);
 	memset(&config, 0, sizeof(config));
 	file = fopen(path, "w");
@@ -89,6 +90,8 @@ test_config_file(void)
 	"desktop_icon = \"terminal | Terminal | xterm | \"\n"
 	"font = \"fixed\"\n"
 	"desktops = 3\n"
+	"position_gap = 0\n"
+	"position_gap = -1\n"
 	"taskbar_hide_empty_desktops = false\n"
 	"taskbar_hide_single_desktop = false\n",
 		file);
@@ -97,6 +100,7 @@ test_config_file(void)
 	assert(owm_config_load(&config));
 	assert(config.taskbar_height == TASKBAR_BASE_HEIGHT);
 	assert(config.desktops == 3 && !strcmp(config.font, "fixed"));
+	assert(config.position_gap == 0);
 	assert(!config.taskbar_hide_empty_desktops);
 	assert(!config.taskbar_hide_single_desktop);
 	assert(config.binding_count == 1);

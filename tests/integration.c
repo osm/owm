@@ -30,6 +30,7 @@ static const struct {
 	{"keyboard-move", test_keyboard_move},
 	{"remember-position", test_remember_position},
 	{"center-window", test_center_window},
+	{"position-window", test_position_window},
 	{"fullscreen", test_fullscreen},
 	{"maximize-transitions", test_maximize_transitions},
 	{"icons", test_icons},

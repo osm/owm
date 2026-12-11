@@ -66,7 +66,7 @@ owm_action_execute(const char *text, unsigned int modifiers, Time time)
 
 	case WINDOW_CENTER:
 		if (c != NULL)
-			window_client_center(c);
+			window_client_position(c, POSITION_CENTER, NULL);
 		break;
 
 	case WINDOW_FOCUS_NEXT:

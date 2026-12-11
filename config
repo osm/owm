@@ -10,6 +10,7 @@ taskbar_hide_single_desktop = true
 desktops = 8
 move_step = 10
 resize_step = 10
+position_gap = 10
 focus_follows_mouse = true
 
 # Window actions

@@ -42,6 +42,7 @@ struct config {
 	int			double_click_ms;
 	int			move_step;
 	int			resize_step;
+	int			position_gap;
 	int			restore_session;
 	int			focus_follows_mouse;
 	int			tray_battery;

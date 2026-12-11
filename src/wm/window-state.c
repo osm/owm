@@ -362,21 +362,87 @@ window_client_minimize(struct client *c, int minimize)
 	taskbar_draw();
 }
 
+int
+window_client_position_geometry(const struct client *c,
+	enum window_position_mode position, const struct client *other,
+	struct geometry *g)
+{
+	int gap, width, height, right, bottom, x, y;
+
+	if (c == NULL || c->fullscreen)
+		return 0;
+
+	*g = c->restore;
+	width = g->w + 2 * BORDER;
+	height = g->h + window_frame_top() + BORDER;
+	right = wm.width - width;
+	bottom = desktop_work_height() - height;
+	gap = wm.config.position_gap;
+
+	if (position == POSITION_CENTER) {
+		g->x = right / 2;
+		g->y = bottom / 2;
+		window_client_constrain_move(g);
+		return 1;
+	}
+	if (position <= POSITION_BOTTOM_RIGHT) {
+		g->x = position == POSITION_TOP_RIGHT ||
+				position == POSITION_BOTTOM_RIGHT
+			? right - gap
+			: gap;
+		g->y = position == POSITION_BOTTOM_LEFT ||
+				position == POSITION_BOTTOM_RIGHT
+			? bottom - gap
+			: gap;
+		g->x = clamp(g->x, 0, right);
+		g->y = clamp(g->y, 0, bottom);
+		return 1;
+	}
+
+	if (other == NULL || other == c || !window_client_visible(other))
+		return 0;
+	g->x = other->g.x;
+	g->y = other->g.y;
+	switch (position) {
+	case POSITION_LEFT_OF:
+		g->x -= width + gap;
+		break;
+	case POSITION_ABOVE:
+		g->y -= height + gap;
+		break;
+	case POSITION_RIGHT_OF:
+		g->x += window_frame_width(other) + gap;
+		break;
+	case POSITION_BELOW:
+		g->y += window_frame_height(other) + gap;
+		break;
+	default:
+		return 0;
+	}
+	x = g->x;
+	y = g->y;
+	window_client_constrain_move(g);
+	/* A narrow frame can have its entire titlebar on screen. */
+	if (x >= 0 && x <= right)
+		g->x = x;
+	/* Preserve the gap even when the perpendicular axis needs clamping. */
+	if (position == POSITION_LEFT_OF || position == POSITION_RIGHT_OF)
+		return g->x == x;
+
+	return g->y == y;
+}
+
 void
-window_client_center(struct client *c)
+window_client_position(struct client *c, enum window_position_mode position,
+	const struct client *other)
 {
 	struct geometry g;
 
-	if (c->fullscreen)
+	if (!window_client_position_geometry(c, position, other, &g))
 		return;
-
 	window_frame_cancel_drag(c);
 	if (c->max_h || c->max_v)
 		window_client_maximize(c, 0, 0);
-	g = c->g;
-	g.x = (wm.width - window_frame_width(c)) / 2;
-	g.y = (desktop_work_height() - window_frame_height(c)) / 2;
-	window_client_constrain_move(&g);
 	window_client_configure(c, g, 0);
 }
 

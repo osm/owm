@@ -1,8 +1,11 @@
 #include <X11/keysym.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "actions.h"
+#include "memory.h"
 #include "string-util.h"
+#include "utf8.h"
 #include "wm.h"
 
 /*
@@ -20,6 +23,7 @@ enum {
 			: 24)
 
 struct menu {
+	struct menu		*parent;
 	Window			window;
 	struct menu_item	*items;
 	int			count;
@@ -34,17 +38,41 @@ struct menu {
 };
 
 static struct menu main_menu, desktop_menu;
+static struct menu position_menu, neighbor_menu;
+static struct menu *leaf;
 static Window target;
-static int opened, desktops_open;
+/* Borrowed clients while the neighbor list is open. See owm_menu_forget. */
+static struct client **neighbors;
 static struct menu_item window_items[] = {{"Resize/Move", "window_move_resize"},
 	{"Maximize", "window_maximize"}, {"Minimize", "window_minimize"},
-	{"Center", "window_center"},
-	{"Remember position", "window_remember_position"},
-	{"Forget position", "window_forget_position"},
-	{"Sticky", "window_sticky"}, {"Fullscreen", "window_fullscreen"},
-	{"Send to desktop", "desktops"}, {"", ""}, {"Close", "window_close"}};
+	{"Position", "positions"}, {"Sticky", "window_sticky"},
+	{"Fullscreen", "window_fullscreen"}, {"Send to desktop", "desktops"},
+	{"", ""}, {"Close", "window_close"}};
 static struct menu_item desktop_items[MAX_DESKTOPS];
 
+static const struct {
+	const char			*label;
+	enum window_position_mode	mode;
+} positions[] = {{"Center", POSITION_CENTER}, {"Top left", POSITION_TOP_LEFT},
+	{"Top right", POSITION_TOP_RIGHT},
+	{"Bottom left", POSITION_BOTTOM_LEFT},
+	{"Bottom right", POSITION_BOTTOM_RIGHT}, {"Left of", POSITION_LEFT_OF},
+	{"Above", POSITION_ABOVE}, {"Right of", POSITION_RIGHT_OF},
+	{"Below", POSITION_BELOW}};
+
+enum {
+	POSITION_COUNT = sizeof(positions) / sizeof(*positions)
+};
+
+static const struct menu_item saved_position_items[] = {{"", ""},
+	{"Remember position", "window_remember_position"},
+	{"Forget position", "window_forget_position"}};
+
+static const struct menu_item	*action_item(struct menu *, int);
+
+static const char	*item_label(struct menu *, int);
+static struct menu	*submenu(struct menu *, int);
+static struct client	*next_neighbor(struct client *);
 static int		 separator(struct menu *, int);
 static int		 enabled(struct menu *, int);
 static int		 row_height(struct menu *, int);
@@ -54,11 +82,13 @@ static int		 item_at(struct menu *, int, int);
 static void		 choose(struct menu *, int);
 static void		 draw_separator(struct menu *, int);
 static void		 draw(struct menu *);
-static void		 close_desktops(void);
+static void		 close_children(struct menu *);
 static void		 prepare(struct menu *);
 static void		 show(struct menu *, int, int, const char *);
-static int		 desktop_entry(int);
-static void		 open_desktops(int);
+static void		 prepare_neighbors(void);
+static void		 show_submenu(struct menu *, struct menu *,
+	const char *);
+static void		 open_submenu(struct menu *, int);
 static void		 open_popup(int, int, Time);
 static void		 activate(struct menu *, int, Time);
 static int		 contains(struct menu *, int, int);
@@ -69,10 +99,60 @@ static void		 handle_button_press(XButtonEvent *);
 static void		 handle_button_release(XButtonEvent *);
 static void		 handle_key(XKeyEvent *);
 
+static const struct menu_item *
+action_item(struct menu *m, int index)
+{
+	if (m == &position_menu && index >= POSITION_COUNT)
+		return &saved_position_items[index - POSITION_COUNT];
+
+	return m->items != NULL ? &m->items[index] : NULL;
+}
+
+static const char *
+item_label(struct menu *m, int index)
+{
+	if (m == &position_menu && index < POSITION_COUNT)
+		return positions[index].label;
+	if (m == &neighbor_menu)
+		return *neighbors[index]->title ? neighbors[index]->title
+						: "Untitled";
+
+	return action_item(m, index)->label;
+}
+
+static struct menu *
+submenu(struct menu *m, int index)
+{
+	if (!target || index < 0 || index >= m->count)
+		return NULL;
+	if (m == &position_menu && index < POSITION_COUNT &&
+		positions[index].mode >= POSITION_LEFT_OF)
+		return &neighbor_menu;
+	if (m == &main_menu) {
+		if (strcmp(m->items[index].action, "positions") == 0)
+			return &position_menu;
+		if (strcmp(m->items[index].action, "desktops") == 0)
+			return &desktop_menu;
+	}
+
+	return NULL;
+}
+
+static struct client *
+next_neighbor(struct client *c)
+{
+	while (c != NULL && (c->window == target || !window_client_visible(c)))
+		c = c->next;
+
+	return c;
+}
+
 static int
 separator(struct menu *m, int index)
 {
-	return (*m->items[index].action == '\0');
+	const struct menu_item *item = action_item(m, index);
+
+	return item != NULL && *item->action == '\0';
 }
 
 static int
@@ -81,18 +161,28 @@ enabled(struct menu *m, int index)
 	struct client *c = NULL;
 
 	c = target ? window_client_find(target) : NULL;
-	if (target && m == &main_menu) {
+	if (m == &neighbor_menu) {
+		struct geometry g;
+		return window_client_position_geometry(c,
+			positions[position_menu.selected].mode,
+			neighbors[index], &g);
+	}
+	if (m == &position_menu) {
+		const struct menu_item *item = action_item(m, index);
 		int x, y;
 
-		if (strcmp(m->items[index].action, "window_center") == 0)
-			return c != NULL && !c->fullscreen;
-		if (strcmp(m->items[index].action,
-			"window_remember_position") == 0)
+		if (item == NULL)
+			return c != NULL && !c->fullscreen &&
+				(submenu(m, index) == NULL ||
+					next_neighbor(wm.clients) != NULL);
+		if (strcmp(item->action, "window_remember_position") == 0)
 			return window_placement_eligible(c);
-		if (strcmp(m->items[index].action, "window_forget_position") ==
-			0)
-			return window_placement_get(c, &x, &y);
+
+		return window_placement_get(c, &x, &y);
 	}
+	if (submenu(m, index) == &position_menu)
+		return c != NULL &&
+			(!c->fullscreen || window_placement_eligible(c));
 
 	return target == 0 ||
 		(c != NULL &&
@@ -118,6 +208,9 @@ row_y(struct menu *m, int index)
 
 	y = PADDING + title_height(m);
 
+	if (m == &neighbor_menu)
+		return y + (index - m->first) * ROW_HEIGHT;
+
 	for (i = m->first; i < index; i++)
 		y += row_height(m, i);
 
@@ -132,11 +225,16 @@ item_at(struct menu *m, int x, int y)
 	if (x < PADDING || x >= m->width - PADDING || y >= m->height - PADDING)
 		return -1;
 
-	for (i = m->first; i < m->count; i++)
-		if (!separator(m, i) && enabled(m, i) &&
-			row_y(m, i) + ROW_HEIGHT <= m->height - PADDING &&
-			y >= row_y(m, i) && y < row_y(m, i) + ROW_HEIGHT)
-			return i;
+	for (i = m->first; i < m->count; i++) {
+		int top = row_y(m, i);
+
+		if (top + row_height(m, i) > m->height - PADDING)
+			break;
+		if (y < top + row_height(m, i))
+			return y >= top && !separator(m, i) && enabled(m, i)
+				? i
+				: -1;
+	}
 
 	return -1;
 }
@@ -153,6 +251,11 @@ choose(struct menu *m, int direction)
 
 		if (!separator(m, m->selected) && enabled(m, m->selected))
 			break;
+	}
+
+	if (i == count) {
+		m->selected = -1;
+		return;
 	}
 
 	if (m->selected < m->first)
@@ -211,10 +314,9 @@ draw(struct menu *m)
 		}
 
 		text = i == m->failed ? "Action failed; try again"
-				: m->items[i].label;
+				: item_label(m, i);
 
-		if (m == &main_menu && target &&
-			strcmp(m->items[i].action, "desktops") == 0) {
+		if (submenu(m, i) != NULL) {
 			int x, y;
 			XPoint arrow[3] = {0};
 
@@ -251,22 +353,27 @@ draw(struct menu *m)
 }
 
 static void
-close_desktops(void)
+close_children(struct menu *parent)
 {
-	if (desktops_open)
-		XUnmapWindow(wm.display, desktop_menu.window);
-	desktops_open = 0;
-	desktop_menu.selected = desktop_menu.pressed = -1;
+	while (leaf != parent) {
+		XUnmapWindow(wm.display, leaf->window);
+		if (leaf == &neighbor_menu) {
+			free(neighbors);
+			neighbors = NULL;
+			neighbor_menu.count = 0;
+		}
+		leaf = leaf->parent;
+	}
 }
 
 void
 owm_menu_close(void)
 {
-	if (!opened)
+	if (leaf == NULL)
 		return;
 
-	close_desktops();
-	opened = 0;
+	close_children(&main_menu);
+	leaf = NULL;
 	XUngrabPointer(wm.display, CurrentTime);
 	XUngrabKeyboard(wm.display, CurrentTime);
 	XUnmapWindow(wm.display, main_menu.window);
@@ -282,7 +389,12 @@ owm_menu_free(void)
 		wm_draw_destroy_window(main_menu.window);
 	if (desktop_menu.window)
 		wm_draw_destroy_window(desktop_menu.window);
+	if (position_menu.window)
+		wm_draw_destroy_window(position_menu.window);
+	if (neighbor_menu.window)
+		wm_draw_destroy_window(neighbor_menu.window);
 	main_menu.window = desktop_menu.window = None;
+	position_menu.window = neighbor_menu.window = None;
 }
 
 static void
@@ -293,17 +405,25 @@ prepare(struct menu *m)
 	m->first = 0;
 	m->selected = m->pressed = m->failed = -1;
 	m->height = 2 * PADDING + title_height(m);
-	m->width = m == &main_menu
-		? font_width(wm.font, "Action failed; try again", 23) + 28
+	m->width = m == &main_menu || m == &position_menu
+		? font_width(wm.font, "Action failed; try again", 23) +
+			(m == &position_menu ? 40 : 28)
 		: 0;
 
 	for (i = 0; i < m->count; i++) {
 		int size;
+		size_t length;
 		const char *label = NULL;
 
 		m->height += row_height(m, i);
-		label = m->items[i].label;
-		size = font_width(wm.font, label, (int)strlen(label)) +
+		label = item_label(m, i);
+		/*
+		 * Bound the title width calculation for arbitrary client
+		 * titles.
+		 */
+		length = utf8_floor(label,
+			strnlen(label, sizeof(window_items[0].label) - 1));
+		size = font_width(wm.font, label, (int)length) +
 			(m == &desktop_menu	 ? 52
 					: target ? 40
 						: 28);
@@ -347,24 +467,59 @@ show(struct menu *m, int x, int y, const char *name)
 	draw(m);
 }
 
-static int
-desktop_entry(int index)
+static void
+prepare_neighbors(void)
 {
-	return target && index >= 0 && index < main_menu.count &&
-		strcmp(main_menu.items[index].action, "desktops") == 0;
+	struct client *c = NULL;
+	int i = 0;
+
+	neighbor_menu.count = 0;
+	for (c = next_neighbor(wm.clients); c != NULL;
+		c = next_neighbor(c->next))
+		neighbor_menu.count++;
+	if (neighbor_menu.count == 0)
+		return;
+	neighbors = allocate_array(neighbor_menu.count, sizeof(*neighbors));
+	for (c = next_neighbor(wm.clients); c != NULL;
+		c = next_neighbor(c->next))
+		neighbors[i++] = c;
 }
 
 static void
-open_desktops(int keyboard)
+show_submenu(struct menu *parent, struct menu *child, const char *name)
 {
-	struct client *c = NULL;
+	int left, right, open_left, space, x;
 
-	if (!desktop_entry(main_menu.selected))
+	child->parent = parent;
+	prepare(child);
+	left = parent->x;
+	right = wm.width - parent->x - parent->width;
+	open_left = parent->parent != NULL && left < parent->parent->x;
+	if (child->width > (open_left ? left : right))
+		open_left = left > right;
+	space = open_left ? left : right;
+	/* Keep long window titles from covering the parent menu. */
+	if (child->width > space && space >= ROW_HEIGHT)
+		child->width = space;
+	x = open_left ? left - child->width : parent->x + parent->width;
+	show(child, x, parent->y + row_y(parent, parent->selected) - PADDING,
+		name);
+	leaf = child;
+}
+
+static void
+open_submenu(struct menu *parent, int keyboard)
+{
+	struct menu *child = NULL;
+	const char *name = NULL;
+	int i, initial = 0;
+
+	child = submenu(parent, parent->selected);
+	if (child == NULL || !enabled(parent, parent->selected))
 		return;
 
-	if (!desktops_open) {
-		int i, x;
-
+	close_children(parent);
+	if (child == &desktop_menu) {
 		for (i = 0; i < wm.config.desktops; i++) {
 			snprintf(desktop_items[i].label,
 				sizeof(desktop_items[i].label), "Desktop %d",
@@ -373,35 +528,25 @@ open_desktops(int keyboard)
 				sizeof(desktop_items[i].action),
 				"window_send_to_desktop %d", i + 1);
 		}
-
-		desktop_menu.items = desktop_items;
-		desktop_menu.count = wm.config.desktops;
-		prepare(&desktop_menu);
-		x = main_menu.x + main_menu.width;
-
-		if (x + desktop_menu.width > wm.width)
-			x = main_menu.x - desktop_menu.width;
-		show(&desktop_menu, x,
-			main_menu.y + row_y(&main_menu, main_menu.selected) -
-				PADDING,
-			"owm desktop submenu");
-		desktops_open = 1;
+		child->items = desktop_items;
+		child->count = wm.config.desktops;
+		name = "owm desktop submenu";
+		initial = desktop_for_client(window_client_find(target));
+	} else if (child == &position_menu) {
+		child->count = POSITION_COUNT +
+			sizeof(saved_position_items) /
+				sizeof(*saved_position_items);
+		name = "owm position submenu";
+	} else {
+		prepare_neighbors();
+		name = "owm window list";
 	}
-
-	if (!keyboard)
-		return;
-
-	c = window_client_find(target);
-
-	desktop_menu.selected = (c != NULL) ? desktop_for_client(c) : 0;
-	if (desktop_menu.selected < 0)
-		desktop_menu.selected = 0;
-	/*
-	 * Keep the current desktop visible even in a scrolling submenu.
-	 */
-	desktop_menu.selected--;
-	choose(&desktop_menu, 1);
-	draw(&desktop_menu);
+	show_submenu(parent, child, name);
+	if (keyboard) {
+		child->selected = initial > 0 ? initial - 1 : -1;
+		choose(child, 1);
+		draw(child);
+	}
 }
 
 static void
@@ -435,7 +580,7 @@ open_popup(int x, int y, Time time)
 		XUnmapWindow(wm.display, main_menu.window);
 		return;
 	}
-	opened = 1;
+	leaf = &main_menu;
 }
 
 void
@@ -463,14 +608,14 @@ owm_menu_open_window(struct client *c, int x, int y, Time time, int keyboard)
 	string_copy(window_items[1].label,
 		c->max_h || c->max_v ? "Restore" : "Maximize",
 		sizeof(window_items[1].label));
-	string_copy(window_items[7].label,
+	string_copy(window_items[5].label,
 		c->fullscreen ? "Leave fullscreen" : "Fullscreen",
-		sizeof(window_items[7].label));
-	string_copy(window_items[6].label,
+		sizeof(window_items[5].label));
+	string_copy(window_items[4].label,
 		desktop_for_client(c) == -1 ? "Unsticky" : "Sticky",
-		sizeof(window_items[6].label));
+		sizeof(window_items[4].label));
 	open_popup(x, y, time);
-	if (!opened || !keyboard)
+	if (leaf == NULL || !keyboard)
 		return;
 
 	choose(&main_menu, 1);
@@ -480,31 +625,56 @@ owm_menu_open_window(struct client *c, int x, int y, Time time, int keyboard)
 void
 owm_menu_forget(struct client *c)
 {
-	if (target == c->window)
+	int i;
+
+	if (target == c->window) {
 		owm_menu_close();
+		return;
+	}
+	for (i = 0; i < neighbor_menu.count; i++) {
+		if (neighbors[i] == c) {
+			close_children(&position_menu);
+			return;
+		}
+	}
 }
 
 static void
 activate(struct menu *m, int index, Time time)
 {
+	const struct menu_item *item = NULL;
 	const char *action = NULL;
 
 	if (index < 0 || index >= m->count || separator(m, index) ||
 		!enabled(m, index))
 		return;
-	if (m == &main_menu && desktop_entry(index)) {
-		open_desktops(1);
+	if (submenu(m, index) != NULL) {
+		open_submenu(m, 1);
 		return;
 	}
 
-	action = m->items[index].action;
+	item = action_item(m, index);
+	if (item == NULL) {
+		struct client *c = window_client_find(target);
+		struct client *other =
+			m == &neighbor_menu ? neighbors[index] : NULL;
+		enum window_position_mode mode;
+
+		mode = positions[other != NULL ? position_menu.selected : index]
+			.mode;
+		owm_menu_close();
+		window_client_focus(c, time);
+		window_client_position(c, mode, other);
+
+		return;
+	}
+	action = item->action;
 	if (target) {
 		struct client *c = NULL;
 
 		c = window_client_find(target);
 
-		if (strcmp(action, "window_remember_position") == 0 ||
-			strcmp(action, "window_forget_position") == 0) {
+		if (m == &position_menu) {
 			if (!window_placement_save(c,
 				strcmp(action, "window_forget_position") ==
 					0)) {
@@ -543,10 +713,11 @@ contains(struct menu *m, int x, int y)
 static struct menu *
 menu_at(int x, int y)
 {
-	if (desktops_open && contains(&desktop_menu, x, y))
-		return &desktop_menu;
-	if (contains(&main_menu, x, y))
-		return &main_menu;
+	struct menu *m = NULL;
+
+	for (m = leaf; m != NULL; m = m->parent)
+		if (contains(m, x, y))
+			return m;
 
 	return NULL;
 }
@@ -556,10 +727,9 @@ handle_expose(XExposeEvent *event)
 {
 	struct menu *m = NULL;
 
-	m = event->window == main_menu.window ? &main_menu
-		: desktops_open && event->window == desktop_menu.window
-		? &desktop_menu
-		: NULL;
+	for (m = leaf; m != NULL; m = m->parent)
+		if (m->window == event->window)
+			break;
 	if (m == NULL)
 		return 0;
 	if (event->count == 0)
@@ -579,18 +749,15 @@ handle_motion(XMotionEvent *event)
 		return;
 	item = item_at(m, event->x_root - m->x, event->y_root - m->y);
 	/* Keep the submenu open while crossing the parent's padding. */
-	if (m == &main_menu && desktops_open && item < 0)
+	if (m != leaf && item < 0)
 		return;
 	if (m->selected != item) {
+		close_children(m);
 		m->selected = item;
 		draw(m);
 	}
-	if (m == &main_menu) {
-		if (desktop_entry(item))
-			open_desktops(0);
-		else
-			close_desktops();
-	}
+	if (m == leaf)
+		open_submenu(m, 0);
 }
 
 static void
@@ -598,14 +765,14 @@ handle_button_press(XButtonEvent *event)
 {
 	struct menu *m = NULL;
 
+	for (m = leaf; m != NULL; m = m->parent)
+		m->pressed = -1;
 	m = menu_at(event->x_root, event->y_root);
-	main_menu.pressed = desktop_menu.pressed = -1;
 	if (m == NULL || event->button == Button3) {
 		owm_menu_close();
 		return;
 	}
-	if (m == &main_menu)
-		close_desktops();
+	close_children(m);
 	if (event->button == Button4 || event->button == Button5) {
 		if (m->selected < 0 && event->button == Button4)
 			m->selected = 0;
@@ -631,7 +798,8 @@ handle_button_release(XButtonEvent *event)
 		if (index == m->pressed)
 			activate(m, index, event->time);
 	}
-	main_menu.pressed = desktop_menu.pressed = -1;
+	for (m = leaf; m != NULL; m = m->parent)
+		m->pressed = -1;
 }
 
 static void
@@ -641,18 +809,17 @@ handle_key(XKeyEvent *event)
 	KeySym key;
 
 	key = XLookupKeysym(event, 0);
-	m = desktops_open ? &desktop_menu : &main_menu;
+	m = leaf;
 	switch (key) {
 	case XK_Escape:
 	case XK_Left:
-		if (desktops_open)
-			close_desktops();
+		if (m->parent != NULL)
+			close_children(m->parent);
 		else if (key == XK_Escape)
 			owm_menu_close();
 		return;
 	case XK_Right:
-		if (!desktops_open)
-			open_desktops(1);
+		open_submenu(m, 1);
 		return;
 	case XK_Return:
 	case XK_KP_Enter:
@@ -684,7 +851,7 @@ handle_key(XKeyEvent *event)
 int
 owm_menu_event(XEvent *e)
 {
-	if (!opened)
+	if (leaf == NULL)
 		return 0;
 	if (target) {
 		struct client *c = NULL;

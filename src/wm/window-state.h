@@ -7,6 +7,18 @@
 
 struct client;
 
+enum window_position_mode {
+	POSITION_CENTER,
+	POSITION_TOP_LEFT,
+	POSITION_TOP_RIGHT,
+	POSITION_BOTTOM_LEFT,
+	POSITION_BOTTOM_RIGHT,
+	POSITION_LEFT_OF,
+	POSITION_ABOVE,
+	POSITION_RIGHT_OF,
+	POSITION_BELOW
+};
+
 /* Value snapshots. Only the window state module changes live placement. */
 struct window_state {
 	struct geometry	g;
@@ -37,7 +49,10 @@ void	window_client_constrain_move(struct geometry *);
 void	window_client_configure(struct client *, struct geometry, int);
 void	window_client_sync_visibility(void);
 void	window_client_minimize(struct client *, int);
-void	window_client_center(struct client *);
+int	window_client_position_geometry(const struct client *,
+	enum window_position_mode, const struct client *, struct geometry *);
+void	window_client_position(struct client *, enum window_position_mode,
+	const struct client *);
 void	window_client_maximize(struct client *, int, int);
 void	window_client_fullscreen(struct client *, int);
 void	window_client_handle_configure_request(XConfigureRequestEvent *);

@@ -58,6 +58,12 @@ config_option(
 		return parse_integer(value, 1, 100, &c->move_step);
 	}
 
+	if (strcmp(key, "position_gap") == 0) {
+		*expected = "expected a nonnegative pixel distance up to 32700";
+		return parse_integer(
+			value, 0, WM_GEOMETRY_LIMIT, &c->position_gap);
+	}
+
 	if (strcmp(key, "resize_step") == 0) {
 		*expected = "expected 1–100 pixels";
 		return parse_integer(value, 1, 100, &c->resize_step);
@@ -212,6 +218,7 @@ config_defaults(struct config *c)
 	c->double_click_ms = 300;
 	c->move_step = 10;
 	c->resize_step = 10;
+	c->position_gap = 10;
 	owm_config_bindings_defaults(c);
 	owm_config_menu_defaults(c);
 	string_copy(c->font, DEFAULT_FONT, sizeof(c->font));

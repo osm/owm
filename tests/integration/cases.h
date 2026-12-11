@@ -31,6 +31,7 @@ void	test_hidden_desktops(void);
 void	test_keyboard_move(void);
 void	test_remember_position(void);
 void	test_center_window(void);
+void	test_position_window(void);
 void	test_fullscreen(void);
 void	test_maximize_transitions(void);
 void	test_icons(void);
