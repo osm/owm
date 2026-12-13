@@ -62,10 +62,20 @@ fit(int value, int extent, int size)
 static void
 position(int i)
 {
-	XMoveWindow(wm.display, icons[i].window,
-		fit(positions[i].x, wm.width, width),
-		fit(positions[i].y, desktop_work_height(), height));
+	struct wm_image *image = NULL;
+	int x, y;
+
+	image = &icons[i].image;
+	x = fit(positions[i].x, wm.width, width);
+	y = fit(positions[i].y, desktop_work_height(), height);
+	XMoveWindow(wm.display, icons[i].window, x, y);
 	XLowerWindow(wm.display, icons[i].window);
+	if (!image->pixmap || *wm.config.background_image)
+		wm_image_blend(image, wm_draw_wallpaper(),
+			x + (width - (int)image->width) / 2,
+			y + (image_area - (int)image->height) / 2);
+	if (*wm.config.background_image)
+		XClearArea(wm.display, icons[i].window, 0, 0, 0, 0, True);
 }
 
 /*
@@ -81,15 +91,9 @@ load_image(int i)
 
 	image = &icons[i].image;
 	path = wm.config.icons[i].image;
-	if (*path != '/') {
-		image->pixmap = builtin_icon_pixmap(wm.display, wm.root,
-			DefaultDepth(wm.display, wm.screen), image_size,
-			builtin_icon_parse(wm.config.icons[i].image),
-			wm.colors[DESKTOP], wm.colors);
-		image->width = image->height = image_size;
+	if (*path != '/')
 		return;
-	}
-	if (!wm_image_load(image, path, wm.colors[DESKTOP], IMAGE_AREA)) {
+	if (!wm_image_load(image, path, IMAGE_AREA)) {
 		warnx("icon '%s': cannot use '%s'; using default",
 			wm.config.icons[i].id, path);
 		return;
@@ -436,14 +440,14 @@ desktop_icons_init(void)
 		Atom type;
 
 		a.override_redirect = True;
-		a.background_pixel = wm.colors[DESKTOP];
+		a.background_pixmap = ParentRelative;
 		a.event_mask = ExposureMask | ButtonPressMask |
 			ButtonReleaseMask | PointerMotionMask;
 		icon = &icons[i];
 
 		icon->window = XCreateWindow(wm.display, wm.root, 0, 0, width,
 			height, 0, CopyFromParent, InputOutput, CopyFromParent,
-			CWOverrideRedirect | CWBackPixel | CWEventMask, &a);
+			CWOverrideRedirect | CWBackPixmap | CWEventMask, &a);
 
 		klass.res_name = wm.config.icons[i].id;
 		klass.res_class = "OwmDesktopIcon";

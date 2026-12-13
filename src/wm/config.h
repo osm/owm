@@ -49,6 +49,7 @@ struct config {
 	int			tray_wireguard;
 	int			tray_clock;
 	char			background_color[8];
+	char			background_image[PATH_MAX];
 	char			font[FONT_NAME_SIZE];
 	char			directory[PATH_MAX];
 	char			session[PATH_MAX];

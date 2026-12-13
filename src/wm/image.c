@@ -13,13 +13,19 @@
 /*
  * Cache composited pixmaps so ordinary redraws do not decode or blend icons.
  */
-static unsigned long	channel_pixel(unsigned int, unsigned long);
-static Pixmap		load_png(const char *, unsigned long, unsigned int,
+static unsigned char	*decode_png(const char *, unsigned int, unsigned int *,
+	unsigned int *);
+static void		 fit_image(unsigned int, unsigned int, unsigned int,
+	int, unsigned int *, unsigned int *);
+static Pixmap		 render_rgba(const unsigned char *, unsigned int,
+	unsigned int, unsigned int, unsigned int, unsigned long, int, XImage *);
+static unsigned long	 channel_pixel(unsigned int, unsigned long);
+static Pixmap		 load_png(const char *, unsigned long, unsigned int,
 	unsigned int *, unsigned int *, int);
-static int		decode_xpm(const XpmImage *, unsigned char *);
-static Pixmap		load_xpm(const char *, unsigned long, unsigned int,
+static int		 decode_xpm(const XpmImage *, unsigned char *);
+static Pixmap		 load_xpm(const char *, unsigned long, unsigned int,
 	unsigned int *, unsigned int *, int);
-static Pixmap		scale_pixmap(Pixmap, unsigned int, unsigned int,
+static Pixmap		 scale_pixmap(Pixmap, unsigned int, unsigned int,
 	unsigned int, unsigned int);
 
 static unsigned long
@@ -35,71 +41,78 @@ channel_pixel(unsigned int value, unsigned long mask)
 	return ((value * mask + 127) / 255) << shift;
 }
 
+unsigned int
+wm_image_channel(unsigned long pixel, unsigned long mask)
+{
+	if (mask == 0)
+		return 0;
+
+	pixel &= mask;
+
+	while ((mask & 1) == 0) {
+		mask >>= 1;
+		pixel >>= 1;
+	}
+
+	return pixel * 255 / mask;
+}
+
+/* The caller owns the decoded RGBA buffer. */
+static unsigned char *
+decode_png(const char *path, unsigned int maximum, unsigned int *width,
+	unsigned int *height)
+{
+	png_image source = {0};
+	unsigned char *pixels = NULL;
+
+	source.version = PNG_IMAGE_VERSION;
+	if (!png_image_begin_read_from_file(&source, path))
+		goto done;
+	if (!source.width || !source.height || source.width > maximum ||
+		source.height > maximum)
+		goto done;
+
+	source.format = PNG_FORMAT_RGBA;
+	pixels = malloc(PNG_IMAGE_SIZE(source));
+	if (pixels == NULL)
+		goto done;
+	if (!png_image_finish_read(&source, NULL, pixels, 0, NULL)) {
+		free(pixels);
+		pixels = NULL;
+		goto done;
+	}
+	*width = source.width;
+	*height = source.height;
+done:
+	png_image_free(&source);
+
+	return pixels;
+}
+
 static Pixmap
 load_png(const char *path, unsigned long background_pixel, unsigned int limit,
 	unsigned int *out_width, unsigned int *out_height, int enlarge)
 {
-	png_image source = {0};
-	Visual *visual = NULL;
-	Pixmap result;
+	unsigned int width, height;
 	unsigned char *pixels = NULL;
+	Pixmap result;
 
-	visual = DefaultVisual(wm.display, wm.screen);
-
-	if (visual->class != TrueColor)
+	pixels = decode_png(path, MAX_ICON_PNG_DIMENSION, &width, &height);
+	if (pixels == NULL)
 		return None;
-
-	source.version = PNG_IMAGE_VERSION;
-
-	if (png_image_begin_read_from_file(&source, path) == 0) {
-		png_image_free(&source);
-		return None;
-	}
-
-	if (source.width == 0 || source.height == 0 ||
-		source.width > MAX_PNG_DIMENSION ||
-		source.height > MAX_PNG_DIMENSION) {
-		png_image_free(&source);
-		return None;
-	}
-
-	source.format = PNG_FORMAT_RGBA;
-
-	pixels = allocate_array(source.height, (size_t)source.width * 4);
-
-	if (png_image_finish_read(&source, NULL, pixels, 0, NULL) == 0) {
-		free(pixels);
-		png_image_free(&source);
-		return None;
-	}
-
-	result = wm_image_from_rgba(pixels, source.width, source.height,
-		background_pixel, limit, out_width, out_height, enlarge);
-
+	result = wm_image_from_rgba(pixels, width, height, background_pixel,
+		limit, out_width, out_height, enlarge);
 	free(pixels);
-	png_image_free(&source);
 
 	return result;
 }
 
-Pixmap
-wm_image_from_rgba(const unsigned char *pixels, unsigned int source_width,
-	unsigned int source_height, unsigned long background_pixel,
-	unsigned int limit, unsigned int *out_width, unsigned int *out_height,
-	int enlarge)
+static void
+fit_image(unsigned int source_width, unsigned int source_height,
+	unsigned int limit, int enlarge, unsigned int *out_width,
+	unsigned int *out_height)
 {
-	XImage *image = NULL;
-	Visual *visual = NULL;
-	XColor background = {0};
-	Pixmap pixmap;
-	unsigned int bg[3] = {0};
-	unsigned int height, width, y;
-
-	visual = DefaultVisual(wm.display, wm.screen);
-
-	if (visual->class != TrueColor || source_width == 0 ||
-		source_height == 0 || limit == 0)
-		return None;
+	unsigned int width, height;
 
 	width = source_width;
 	height = source_height;
@@ -118,6 +131,28 @@ wm_image_from_rgba(const unsigned char *pixels, unsigned int source_width,
 			height = 1;
 	}
 
+	*out_width = width;
+	*out_height = height;
+}
+
+/* Cover uses one scale on both axes and samples from the center. */
+static Pixmap
+render_rgba(const unsigned char *pixels, unsigned int source_width,
+	unsigned int source_height, unsigned int width, unsigned int height,
+	unsigned long background_pixel, int cover, XImage *underlay)
+{
+	XImage *image = NULL;
+	Visual *visual = NULL;
+	XColor background = {0};
+	Pixmap pixmap;
+	unsigned int bg[3] = {0};
+	unsigned int y;
+	double dx, dy, left = 0, top = 0;
+
+	visual = DefaultVisual(wm.display, wm.screen);
+	if (visual->class != TrueColor || !width || !height)
+		return None;
+
 	image = XCreateImage(wm.display, visual,
 		DefaultDepth(wm.display, wm.screen), ZPixmap, 0, NULL, width,
 		height, 32, 0);
@@ -125,29 +160,50 @@ wm_image_from_rgba(const unsigned char *pixels, unsigned int source_width,
 	if (image == NULL)
 		return None;
 
-	image->data = allocate_array(height, (size_t)image->bytes_per_line);
+	image->data = calloc(height, image->bytes_per_line);
+	if (image->data == NULL) {
+		XDestroyImage(image);
+		return None;
+	}
 
-	background.pixel = background_pixel;
+	if (underlay == NULL) {
+		background.pixel = background_pixel;
+		XQueryColor(wm.display, DefaultColormap(wm.display, wm.screen),
+			&background);
+		bg[0] = background.red / 257;
+		bg[1] = background.green / 257;
+		bg[2] = background.blue / 257;
+	}
 
-	XQueryColor(wm.display, DefaultColormap(wm.display, wm.screen),
-		&background);
-	bg[0] = background.red / 257;
-	bg[1] = background.green / 257;
-	bg[2] = background.blue / 257;
-
+	dx = (double)source_width / width;
+	dy = (double)source_height / height;
+	if (cover) {
+		dx = dy = dx < dy ? dx : dy;
+		left = (source_width - (width - 1) * dx) / 2;
+		top = (source_height - (height - 1) * dy) / 2;
+	}
 	for (y = 0; y < height; y++) {
-		unsigned int x;
+		unsigned int x, row;
 
+		row = (unsigned int)(top + y * dy) * source_width;
 		for (x = 0; x < width; x++) {
 			int c;
-			unsigned int alpha, rgb[3];
+			unsigned int alpha, rgb[3], column;
 			const unsigned char *rgba = NULL;
 
-			rgba = pixels +
-				4 *
-					((y * source_height / height) *
-							source_width +
-						x * source_width / width);
+			column = (unsigned int)(left + x * dx);
+			rgba = pixels + 4 * (row + column);
+			if (underlay != NULL) {
+				unsigned long pixel;
+
+				pixel = XGetPixel(underlay, x, y);
+				bg[0] = wm_image_channel(
+					pixel, visual->red_mask);
+				bg[1] = wm_image_channel(
+					pixel, visual->green_mask);
+				bg[2] = wm_image_channel(
+					pixel, visual->blue_mask);
+			}
 			alpha = rgba[3];
 
 			for (c = 0; c < 3; c++)
@@ -169,10 +225,44 @@ wm_image_from_rgba(const unsigned char *pixels, unsigned int source_width,
 
 	XPutImage(wm.display, pixmap, wm.gc, image, 0, 0, 0, 0, width, height);
 	XDestroyImage(image);
-	*out_width = width;
-	*out_height = height;
 
 	return pixmap;
+}
+
+Pixmap
+wm_image_from_rgba(const unsigned char *pixels, unsigned int source_width,
+	unsigned int source_height, unsigned long background_pixel,
+	unsigned int limit, unsigned int *out_width, unsigned int *out_height,
+	int enlarge)
+{
+	if (!source_width || !source_height || !limit)
+		return None;
+	fit_image(source_width, source_height, limit, enlarge, out_width,
+		out_height);
+
+	return render_rgba(pixels, source_width, source_height, *out_width,
+		*out_height, background_pixel, 0, NULL);
+}
+
+Pixmap
+wm_image_cover_png(const char *path, unsigned int width, unsigned int height,
+	unsigned long background)
+{
+	unsigned char *pixels = NULL;
+	unsigned int w, h;
+	Pixmap result;
+
+	if (!width || !height || width > WM_GEOMETRY_LIMIT ||
+		height > WM_GEOMETRY_LIMIT)
+		return None;
+	pixels = decode_png(path, MAX_WALLPAPER_DIMENSION, &w, &h);
+	if (pixels == NULL)
+		return None;
+
+	result = render_rgba(pixels, w, h, width, height, background, 1, NULL);
+	free(pixels);
+
+	return result;
 }
 
 /* The caller supplies room for MAX_XPM_DIMENSION squared RGBA pixels. */
@@ -327,12 +417,12 @@ wm_image_free(struct wm_image *image)
 			image->pixels, image->pixel_count, 0);
 	if (image->pixels != NULL)
 		XFree(image->pixels);
+	free(image->rgba);
 	memset(image, 0, sizeof(*image));
 }
 
 int
-wm_image_load(struct wm_image *image, const char *path,
-	unsigned long background, unsigned int limit)
+wm_image_load(struct wm_image *image, const char *path, unsigned int limit)
 {
 	XpmAttributes attributes = {0};
 	const char *extension = NULL;
@@ -341,9 +431,33 @@ wm_image_load(struct wm_image *image, const char *path,
 	wm_image_free(image);
 	extension = strrchr(path, '.');
 	if (extension != NULL && strcasecmp(extension, ".png") == 0) {
-		image->pixmap = load_png(path, background, limit, &image->width,
-			&image->height, 0);
-		return image->pixmap != None;
+		unsigned char *pixels = NULL;
+		unsigned int w, h, x, y;
+
+		pixels = decode_png(path, MAX_ICON_PNG_DIMENSION, &w, &h);
+		if (pixels == NULL)
+			return 0;
+		fit_image(w, h, limit, 0, &image->width, &image->height);
+		/* Keep only icon-sized RGBA for blending after moves. */
+		image->rgba = allocate_array(image->height, image->width * 4);
+		for (y = 0; y < image->height; y++) {
+			unsigned int row;
+
+			row = (y * h / image->height) * w;
+			for (x = 0; x < image->width; x++) {
+				unsigned int src, dst;
+
+				src = row + x * w / image->width;
+				dst = y * image->width + x;
+				memcpy(image->rgba + 4 * dst, pixels + 4 * src,
+					4);
+			}
+		}
+		free(pixels);
+		image->source_width = image->width;
+		image->source_height = image->height;
+
+		return 1;
 	}
 	attributes.valuemask = XpmSize | XpmCloseness | XpmReturnAllocPixels;
 	attributes.closeness = 40000;
@@ -381,7 +495,17 @@ wm_image_resize(struct wm_image *resource, unsigned int w, unsigned int h)
 {
 	Pixmap image, mask;
 
-	if (resource->pixmap == None || w == 0 || h == 0)
+	if (w == 0 || h == 0)
+		return 0;
+	if (resource->rgba != NULL) {
+		if (resource->pixmap)
+			XFreePixmap(wm.display, resource->pixmap);
+		resource->pixmap = None;
+		resource->width = w;
+		resource->height = h;
+		return 1;
+	}
+	if (resource->pixmap == None)
 		return 0;
 	image = scale_pixmap(
 		resource->pixmap, resource->width, resource->height, w, h);
@@ -406,4 +530,25 @@ wm_image_resize(struct wm_image *resource, unsigned int w, unsigned int h)
 	resource->height = h;
 
 	return 1;
+}
+
+void
+wm_image_blend(struct wm_image *image, Pixmap wallpaper, int x, int y)
+{
+	XImage *underlay = NULL;
+
+	if (image->rgba == NULL)
+		return;
+	if (wallpaper && x >= 0 && y >= 0 &&
+		x + (int)image->width <= wm.width &&
+		y + (int)image->height <= wm.height)
+		underlay = XGetImage(wm.display, wallpaper, x, y, image->width,
+			image->height, AllPlanes, ZPixmap);
+	if (image->pixmap)
+		XFreePixmap(wm.display, image->pixmap);
+	image->pixmap = render_rgba(image->rgba, image->source_width,
+		image->source_height, image->width, image->height,
+		wm.colors[DESKTOP], 0, underlay);
+	if (underlay)
+		XDestroyImage(underlay);
 }

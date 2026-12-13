@@ -1,5 +1,6 @@
 # Appearance
 background_color = "#3e515b"
+# background_image = "~/.config/owm/wallpaper.png"
 font = "Liberation Mono:size=10"
 titlebar_height = 24
 taskbar_height = 34

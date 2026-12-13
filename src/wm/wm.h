@@ -181,6 +181,9 @@ void	desktop_icons_cancel_drag(void);
 int	desktop_icons_event(XEvent *);
 
 void	wm_draw_init(void);
+void	wm_draw_background(void);
+/* Borrowed until the next background update or drawing teardown. */
+Pixmap	wm_draw_wallpaper(void);
 void	wm_draw_free(void);
 void	wm_draw_destroy_window(Window);
 void	wm_draw_box(Window, int, int, int, int, int);

@@ -10,6 +10,7 @@
 #define LABEL_SIZE 1024
 
 static struct ui_palette palette;
+static Pixmap wallpaper;
 
 static size_t	fit_label(const char *, char *, int);
 static void	draw_label(Window, int, int, int, int, const char *,
@@ -37,13 +38,41 @@ wm_draw_init(void)
 	if (wm.config.taskbar_height < height + 10)
 		wm.config.taskbar_height = height + 10;
 	wm.gc = XCreateGC(wm.display, wm.root, 0, NULL);
-	XSetWindowBackground(wm.display, wm.root, wm.colors[DESKTOP]);
+	wm_draw_background();
+}
+
+Pixmap
+wm_draw_wallpaper(void)
+{
+	return wallpaper;
+}
+
+void
+wm_draw_background(void)
+{
+	const char *path = wm.config.background_image;
+
+	if (wallpaper)
+		XFreePixmap(wm.display, wallpaper);
+	wallpaper = None;
+	if (*path) {
+		wallpaper = wm_image_cover_png(
+			path, wm.width, wm.height, wm.colors[DESKTOP]);
+		if (!wallpaper)
+			warnx("cannot load background image '%s'", path);
+	}
+	if (wallpaper)
+		XSetWindowBackgroundPixmap(wm.display, wm.root, wallpaper);
+	else
+		XSetWindowBackground(wm.display, wm.root, wm.colors[DESKTOP]);
 	XClearWindow(wm.display, wm.root);
 }
 
 void
 wm_draw_free(void)
 {
+	if (wallpaper)
+		XFreePixmap(wm.display, wallpaper);
 	font_close(wm.font);
 	XFreeGC(wm.display, wm.gc);
 	ui_palette_free(&palette);

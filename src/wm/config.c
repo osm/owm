@@ -175,6 +175,36 @@ config_option(
 		return parse_boolean(value, &c->restore_session);
 	}
 
+	if (strcmp(key, "background_image") == 0) {
+		char *path = NULL;
+		const char *home = NULL;
+		char expanded[PATH_MAX];
+		int n;
+
+		*expected = "expected a quoted absolute or ~/ PNG path";
+		path = decode_string(value);
+		if (path == NULL)
+			return 0;
+		home = getenv("HOME");
+		if (!strncmp(path, "~/", 2) && home && *home == '/') {
+			n = snprintf(expanded, sizeof(expanded), "%s%s", home,
+				path + 1);
+			ok = n >= 0 && (size_t)n < sizeof(expanded);
+			if (ok)
+				string_copy(c->background_image, expanded,
+					sizeof(c->background_image));
+		} else {
+			ok = (*path == '/' || !*path) &&
+				strlen(path) < sizeof(c->background_image);
+			if (ok)
+				string_copy(c->background_image, path,
+					sizeof(c->background_image));
+		}
+		free(path);
+
+		return ok;
+	}
+
 	if (strcmp(key, "background_color") == 0) {
 		int i;
 		char *color = NULL;

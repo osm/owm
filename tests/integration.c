@@ -35,6 +35,7 @@ static const struct {
 	{"maximize-transitions", test_maximize_transitions},
 	{"icons", test_icons},
 	{"taskbar-icons", test_taskbar_icons},
+	{"background-image", test_background_image},
 	{"desktop-icon-scaling", test_desktop_icon_scaling},
 	{"restart", test_restart},
 	{"pointer-focus", test_pointer_focus},

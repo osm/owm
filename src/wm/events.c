@@ -153,6 +153,8 @@ screen_resized(XConfigureEvent *e)
 	owm_menu_close();
 	desktop_update_workarea();
 	taskbar_resize();
+	if (*wm.config.background_image)
+		wm_draw_background();
 	desktop_icons_resize();
 
 	for (p = wm.clients; p != NULL; p = p->next) {

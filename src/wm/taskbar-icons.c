@@ -28,7 +28,6 @@ static int		 select_icon(const unsigned long *, unsigned long,
 	unsigned long, struct icon_image *);
 static unsigned char	*decode_icon(const struct icon_image *);
 static Pixmap		 net_icon(struct client *);
-static unsigned int	 channel(unsigned long, unsigned long);
 static Pixmap		 legacy_icon(struct client *);
 static int		 matches(const struct client *, const char *);
 static Pixmap		 configured_icon(struct client *);
@@ -148,22 +147,6 @@ net_icon(struct client *c)
 	return result;
 }
 
-static unsigned int
-channel(unsigned long pixel, unsigned long mask)
-{
-	if (mask == 0)
-		return 0;
-
-	pixel &= mask;
-
-	while ((mask & 1) == 0) {
-		mask >>= 1;
-		pixel >>= 1;
-	}
-
-	return pixel * 255 / mask;
-}
-
 static Pixmap
 legacy_icon(struct client *c)
 {
@@ -225,12 +208,15 @@ legacy_icon(struct client *c)
 			pixel = XGetPixel(source, ix, iy);
 			p = rgba + 4 * (iy * w + ix);
 
-			p[0] = depth == 1 ? (pixel ? 0 : 255)
-					: channel(pixel, visual->red_mask);
-			p[1] = depth == 1 ? p[0]
-					: channel(pixel, visual->green_mask);
-			p[2] = depth == 1 ? p[0]
-					: channel(pixel, visual->blue_mask);
+			p[0] = depth == 1
+				? (pixel ? 0 : 255)
+				: wm_image_channel(pixel, visual->red_mask);
+			p[1] = depth == 1
+				? p[0]
+				: wm_image_channel(pixel, visual->green_mask);
+			p[2] = depth == 1
+				? p[0]
+				: wm_image_channel(pixel, visual->blue_mask);
 			p[3] = alpha == NULL || XGetPixel(alpha, ix, iy) ? 255
 									: 0;
 		}

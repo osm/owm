@@ -36,6 +36,7 @@ void	test_fullscreen(void);
 void	test_maximize_transitions(void);
 void	test_icons(void);
 void	test_taskbar_icons(void);
+void	test_background_image(void);
 void	test_desktop_icon_scaling(void);
 void	test_restart(void);
 void	test_pointer_focus(void);

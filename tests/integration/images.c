@@ -558,3 +558,92 @@ taskbar_icon_rgb(int x)
 	return ((unsigned long)(color.red / 257) << 16) |
 		((color.green / 257) << 8) | color.blue / 257;
 }
+
+static unsigned long
+image_pixel(Window window, int x, int y)
+{
+	XImage *image = NULL;
+	unsigned long pixel;
+
+	image = XGetImage(dpy, window, x, y, 1, 1, AllPlanes, ZPixmap);
+	CHECK(image);
+	pixel = XGetPixel(image, 0, 0);
+	XDestroyImage(image);
+
+	return pixel;
+}
+
+void
+test_background_image(void)
+{
+	png_image png = {0};
+	unsigned char *rgba = NULL;
+	unsigned int x, y;
+	XEvent event = {0};
+	Window icon;
+	int left;
+	char path[PATH_MAX + 32];
+
+	create_icon_images();
+	snprintf(path, sizeof(path), "%s/owm/wall.png",
+		getenv("XDG_CONFIG_HOME"));
+	png.version = PNG_IMAGE_VERSION;
+	png.width = 2048;
+	png.height = 800;
+	png.format = PNG_FORMAT_RGBA;
+	rgba = calloc(png.height, png.width * 4);
+	CHECK(rgba);
+	/* Red margins should be cropped from both sides at 1280x800. */
+	for (y = 0; y < png.height; y++) {
+		for (x = 0; x < png.width; x++) {
+			unsigned char *pixel = NULL;
+
+			pixel = rgba + 4 * (y * png.width + x);
+			if (x < 384 || x >= 1664)
+				pixel[0] = pixel[3] = 255;
+			else if (x < 1024)
+				pixel[1] = pixel[3] = 255;
+		}
+	}
+	CHECK(png_image_write_to_file(&png, path, 0, rgba, 0, NULL));
+	png_image_free(&png);
+	free(rgba);
+	write_config("background_color = \"#234567\"\n"
+		"background_image = \"%s\"\n"
+		"desktop_icon = \"png | PNG | true | %s/owm/test.png\"\n",
+		path, getenv("XDG_CONFIG_HOME"));
+	start_wm();
+	WAIT(find_icon("png"));
+	icon = find_icon("png");
+	left = (attributes(icon).width - 3) / 2;
+	WAIT(image_pixel(icon, left, 23) == 0xff0000);
+	CHECK(image_pixel(icon, 0, 0) == 0x00ff00);
+	CHECK(image_pixel(icon, left + 1, 23) == 0x007f80);
+	CHECK(image_pixel(icon, left + 2, 23) == 0x00ff00);
+	CHECK(image_pixel(root, 0, 400) == 0x00ff00);
+	CHECK(image_pixel(root, 639, 400) == 0x00ff00);
+	CHECK(image_pixel(root, 640, 400) == 0x234567);
+	CHECK(image_pixel(root, 1279, 400) == 0x234567);
+
+	drag(30, 30, 800, 0);
+	WAIT(attributes(icon).x > 640);
+	WAIT(image_pixel(icon, left + 2, 23) == 0x234567);
+	CHECK(image_pixel(icon, 0, 0) == 0x234567);
+
+	event.xconfigure.type = ConfigureNotify;
+	event.xconfigure.event = event.xconfigure.window = root;
+	event.xconfigure.width = 800;
+	event.xconfigure.height = 400;
+	CHECK(XSendEvent(dpy, root, False, StructureNotifyMask, &event));
+	WAIT(image_pixel(root, 500, 200) == 0x234567);
+	CHECK(image_pixel(root, 399, 200) == 0x00ff00);
+	CHECK(image_pixel(root, 0, 200) == 0xff0000);
+	stop_wm();
+
+	write_config("background_color = \"#234567\"\n"
+		"background_image = \"%s/owm/test.xpm\"\n",
+		getenv("XDG_CONFIG_HOME"));
+	start_wm();
+	WAIT(image_pixel(root, 0, 400) == 0x234567);
+	stop_wm();
+}

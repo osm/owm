@@ -74,6 +74,8 @@ test_config_file(void)
 	snprintf(path, sizeof(path), "%s/owm/config", directory);
 	assert(owm_config_load(&config));
 	check_default_bindings(&config);
+	assert(!*config.background_image);
+	assert(setenv("HOME", "/home/test", 1) == 0);
 	assert(config.taskbar_hide_empty_desktops);
 	assert(config.taskbar_hide_single_desktop);
 	assert(config.desktops == 8);
@@ -82,7 +84,9 @@ test_config_file(void)
 	memset(&config, 0, sizeof(config));
 	file = fopen(path, "w");
 	assert(file != NULL);
-	fputs("clear_bindings = true\n"
+	fputs("background_image = \"~/my wallpaper.png\"\n"
+	"background_image = \"relative.png\"\n"
+	"clear_bindings = true\n"
 	"bind = \"Ctrl+A desktop_switch 2\"\n"
 	"bind = \"Ctrl+a window_send_to_desktop 3\"\n"
 	"clear_menu = true\n"
@@ -98,6 +102,7 @@ test_config_file(void)
 	assert(fclose(file) == 0);
 
 	assert(owm_config_load(&config));
+	assert(!strcmp(config.background_image, "/home/test/my wallpaper.png"));
 	assert(config.taskbar_height == TASKBAR_BASE_HEIGHT);
 	assert(config.desktops == 3 && !strcmp(config.font, "fixed"));
 	assert(config.position_gap == 0);
