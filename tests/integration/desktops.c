@@ -8,11 +8,12 @@ test_desktops_and_keys(void)
 {
 	unsigned long *areas = NULL, n;
 	unsigned long desktop;
-	Window a, b, dialog;
+	Window a, b, bar, dialog;
 	int pager;
 
 	CHECK(access(session_path, F_OK) < 0 && errno == ENOENT);
-	write_config("taskbar_hide_empty_desktops = false\ndesktops = 4\n");
+	write_config("taskbar_hide_empty_desktops = false\ndesktops = 4\n"
+		"background_color = \"#123456\"\n");
 	start_wm();
 	CHECK(value(root, "_NET_NUMBER_OF_DESKTOPS", XA_CARDINAL) == 4);
 
@@ -79,19 +80,29 @@ test_desktops_and_keys(void)
 
 	/* Clicking the pager is independent of keyboard shortcuts. */
 	pager = 4;
+	bar = taskbar_window();
 
-	click(pager + 10, 786);
+	click(pager + PAGER_CELL_WIDTH - 3, 786);
+	WAIT(image_pixel(bar, pager + 5, 22) == 0x526b78);
+	CHECK(image_pixel(bar, pager + 1, 5) == 0xaca99f);
+	CHECK(image_pixel(bar, pager + 1, 14) == 0xaca99f);
+	CHECK(image_pixel(bar, pager + PAGER_CELL_WIDTH - 3, 23) == 0x526b78);
+	CHECK(image_pixel(bar, pager + PAGER_CELL_WIDTH - 2, 23) == 0xaca99f);
+	CHECK(image_pixel(bar, pager + PAGER_CELL_WIDTH + 5, 8) == 0xaca99f);
 	WAIT(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 0);
 	CHECK(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == a);
 	fake_key(dpy, XKeysymToKeycode(dpy, XK_Shift_L), True, 0);
-	click(pager + 24 + 10, 786);
+	click(pager + PAGER_CELL_WIDTH + 10, 786);
 	fake_key(dpy, XKeysymToKeycode(dpy, XK_Shift_L), False, 0);
 	XFlush(dpy);
 	WAIT(value(a, "_NET_WM_DESKTOP", XA_CARDINAL) == 1);
 	CHECK(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 0);
 	message(a, "_NET_WM_DESKTOP", 0, 0, 0);
 	WAIT(attributes(parent_of(a)).map_state == IsViewable);
-	click(pager + 3 * 24 + 10, 786);
+	click(pager + 3 * PAGER_CELL_WIDTH + 10, 786);
+	WAIT(image_pixel(bar, pager + 3 * PAGER_CELL_WIDTH + 5, 22) ==
+		0x526b78);
+	CHECK(image_pixel(bar, pager + 5, 22) == 0xaca99f);
 	WAIT(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 3);
 	message(a, "_NET_ACTIVE_WINDOW", 1, CurrentTime, 0);
 	WAIT(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 0);
@@ -317,13 +328,13 @@ test_hidden_desktops(void)
 	WAIT(count_clients() == 1);
 
 	/* The visible buttons are one and five. */
-	click(4 + 24 + 10, 786);
+	click(4 + PAGER_CELL_WIDTH + 10, 786);
 	WAIT(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 4);
 	message(app, "WM_CHANGE_STATE", IconicState, 0, 0);
 	WAIT(state(app, "_NET_WM_STATE_HIDDEN"));
 	shortcut(XK_1, Mod4Mask);
 	WAIT(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 0);
-	click(4 + 24 + 10, 786);
+	click(4 + PAGER_CELL_WIDTH + 10, 786);
 	WAIT(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 4);
 
 	/* A single desktop leaves the first slot for its window button. */
@@ -333,7 +344,7 @@ test_hidden_desktops(void)
 	WAIT(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 2);
 	click(4 + 10, 786);
 	CHECK(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 2);
-	click(4 + 24 + 10, 786);
+	click(4 + PAGER_CELL_WIDTH + 10, 786);
 	WAIT(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 4);
 
 	/* Moving the window updates the displayed desktop numbers. */
@@ -346,7 +357,7 @@ test_hidden_desktops(void)
 	message(app, "_NET_WM_DESKTOP", 0xffffffffUL, 0, 0);
 	WAIT((value(app, "_NET_WM_DESKTOP", XA_CARDINAL) & 0xffffffffUL) ==
 		0xffffffffUL);
-	click(4 + 5 * 24 + 10, 786);
+	click(4 + 5 * PAGER_CELL_WIDTH + 10, 786);
 	WAIT(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 5);
 	XDestroyWindow(dpy, app);
 	XFlush(dpy);
@@ -364,7 +375,7 @@ test_hidden_desktops(void)
 	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == app);
 	click(4 + 10, 786);
 	CHECK(!state(app, "_NET_WM_STATE_HIDDEN"));
-	click(4 + 24 + 4 + 10, 786);
+	click(4 + PAGER_CELL_WIDTH + 4 + 10, 786);
 	WAIT(state(app, "_NET_WM_STATE_HIDDEN"));
 	XDestroyWindow(dpy, app);
 	XFlush(dpy);

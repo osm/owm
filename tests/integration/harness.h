@@ -20,9 +20,10 @@
 
 #include "../../src/shared/string-util.h"
 
-/* Expected default frame border, in pixels. */
+/* Expected default dimensions, in pixels. */
 enum {
-	FRAME_BORDER = 6
+	FRAME_BORDER = 6,
+	PAGER_CELL_WIDTH = 29
 };
 
 /* Buttons selected by the test click helper, independent of WM internals. */

@@ -7,12 +7,13 @@
 enum {
 	BUTTON_MIN_WIDTH = 72,
 	BUTTON_GAP = 3,
-	PAGER_CELL_WIDTH = 24,
-	PAGER_BUTTON_WIDTH = 22,
+	PAGER_CELL_WIDTH = 29,
 	OVERFLOW_CELL_WIDTH = 20
 };
 
 static int first_button;
+static int pager_cell;
+static char pager_labels[MAX_DESKTOPS][16];
 static int last_desktop = -1;
 
 struct layout {
@@ -49,7 +50,7 @@ static void		draw_buttons(const struct layout *, enum button_redraw,
 	struct client *);
 static void		redraw_buttons(enum button_redraw, struct client *);
 static void		draw_overflow(const struct layout *, int);
-static void		draw_pager(const struct layout *, int);
+static void		draw_pager(const struct layout *);
 
 /* Keep the original proportions at 28px and grow controls with the bar. */
 int
@@ -67,9 +68,7 @@ taskbar_pixels(int pixels)
 static int
 pager_width(const struct layout *l)
 {
-	return l->desktop_count
-		? l->desktop_count * taskbar_pixels(PAGER_CELL_WIDTH) + 4
-		: 0;
+	return l->desktop_count ? l->desktop_count * pager_cell + 4 : 0;
 }
 
 static void
@@ -332,6 +331,19 @@ taskbar_init(void)
 {
 	XSetWindowAttributes a = {0};
 	Atom dock;
+	int i;
+
+	/* Leave two pixels on each side of the digits and between cells. */
+	pager_cell = taskbar_pixels(PAGER_CELL_WIDTH);
+	for (i = 0; i < wm.config.desktops; i++) {
+		int width;
+		char *label = pager_labels[i];
+
+		snprintf(label, sizeof(pager_labels[i]), "%02d", i + 1);
+		width = font_width(wm.font, label, (int)strlen(label)) + 6;
+		if (width > pager_cell)
+			pager_cell = width;
+	}
 
 	a.override_redirect = True;
 	a.background_pixel = wm.colors[FACE];
@@ -389,30 +401,17 @@ draw_overflow(const struct layout *layout, int height)
 }
 
 static void
-draw_pager(const struct layout *l, int height)
+draw_pager(const struct layout *l)
 {
 	int i;
 
 	for (i = 0; i < l->desktop_count; i++) {
-		int desktop, pressed, width, x;
-		char label[16];
+		int desktop;
 
 		desktop = l->desktops[i];
-		x = pager_start() + i * taskbar_pixels(PAGER_CELL_WIDTH);
-		pressed = desktop == wm.current_desktop;
-
-		snprintf(label, sizeof(label), "%d", desktop + 1);
-
-		wm_draw_surface(wm.taskbar, x, 4,
-			taskbar_pixels(PAGER_BUTTON_WIDTH), height - 7,
-			wm.colors[pressed ? LIGHT : FACE], pressed);
-
-		width = font_width(wm.font, label, desktop < 9 ? 1 : 2);
-
-		wm_draw_text(wm.taskbar,
-			x + (taskbar_pixels(PAGER_BUTTON_WIDTH) - width) / 2, 5,
-			width, height - 9, label,
-			wm.colors[l->occupied[desktop] ? BLACK : SHADOW]);
+		draw_item(pager_start() + i * pager_cell, pager_cell - 2,
+			pager_labels[desktop], desktop == wm.current_desktop,
+			!l->occupied[desktop], NULL);
 	}
 }
 
@@ -448,7 +447,7 @@ taskbar_draw(void)
 	draw_buttons(&l, REDRAW_ALL, NULL);
 
 	draw_overflow(&l, height);
-	draw_pager(&l, height);
+	draw_pager(&l);
 
 	tray_widgets_draw();
 }
@@ -498,9 +497,7 @@ taskbar_press(XButtonEvent *e)
 	l = layout();
 
 	if (l.desktop_count && e->x >= pager_start() &&
-		e->x < pager_start() +
-				l.desktop_count *
-					taskbar_pixels(PAGER_CELL_WIDTH)) {
+		e->x < pager_start() + l.desktop_count * pager_cell) {
 		int desktop;
 
 		if (e->button == Button4 || e->button == Button5) {
@@ -514,8 +511,7 @@ taskbar_press(XButtonEvent *e)
 			e->y >= wm.config.taskbar_height - 3)
 			return;
 
-		desktop = l.desktops[(e->x - pager_start()) /
-			taskbar_pixels(PAGER_CELL_WIDTH)];
+		desktop = l.desktops[(e->x - pager_start()) / pager_cell];
 
 		if (e->state & ShiftMask)
 			desktop_send(wm.focused, desktop, e->time);

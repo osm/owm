@@ -436,7 +436,7 @@ test_taskbar_icons(void)
 	CHECK(font);
 	group = 16 + 4 + font_width(font, "Taskbar icon", 12);
 	font_close(font);
-	left = 8 + 4 * 24;
+	left = 8 + 4 * PAGER_CELL_WIDTH;
 	span = 1268 - left;
 	one = left + (span - group) / 2;
 	two = left + ((span - 3) / 2 - group) / 2;
