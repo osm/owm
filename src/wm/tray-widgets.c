@@ -1,148 +1,46 @@
 #include <string.h>
 
-#include "builtin-icons.h"
 #include "string-util.h"
 #include "tray-widgets.h"
 #include "tray-wireguard.h"
 #include "wm.h"
 
-static struct {
-	Pixmap		pixmap;
-
-	unsigned int	width;
-	unsigned int	height;
-
-	int		source_x;
-	int		source_y;
-} widget_images[TRAY_ICON_COUNT];
-
 static int	total_width(void);
-static void	icon_bounds(int);
-static void	create_icon(int, int, enum builtin_icon);
-static void	network_update(struct tray_widget *, double);
+static void	wireguard_update_widget(struct tray_widget *, double);
 static int	measure_widget(const struct tray_widget *);
 static int	update_widget(struct tray_widget *, double);
 
 static struct tray_widget widgets[] = {
-	{"", "", TRAY_ICON_NONE, 0, 0, 20, tray_battery_update,
+	{"", "", TRAY_ICON_NONE, 0, 0, 0, 20, tray_battery_update,
 		&wm.config.tray_battery},
-	{"", "", TRAY_ICON_NETWORK, 0, 0, 1, network_update,
+	{"", "", TRAY_ICON_UNKNOWN, 0, 0, 0, 1, wireguard_update_widget,
 		&wm.config.tray_wireguard},
-	{"", "", TRAY_ICON_NONE, 0, 0, 1, tray_clock_update,
+	{"", "", TRAY_ICON_NONE, 0, 0, 0, 1, tray_clock_update,
 		&wm.config.tray_clock}};
-
-int
-tray_widget_icon_available(int index)
-{
-	return index >= 0 && index < TRAY_ICON_COUNT &&
-		widget_images[index].pixmap != None;
-}
-
-/*
- * Center the visible artwork, rather than any padding in its image canvas.
- * Inspect once at startup. Drawing only copies the cached bounds.
- */
-static void
-icon_bounds(int index)
-{
-	XImage *image = NULL;
-	int bottom, height, left, right, top, width, y;
-
-	if (widget_images[index].pixmap == 0)
-		return;
-
-	width = (int)widget_images[index].width;
-	height = (int)widget_images[index].height;
-	image = XGetImage(wm.display, widget_images[index].pixmap, 0, 0, width,
-		height, AllPlanes, ZPixmap);
-
-	if (image == NULL)
-		return;
-
-	left = width;
-	top = height;
-	right = -1;
-	bottom = -1;
-
-	for (y = 0; y < height; y++) {
-		int x;
-
-		for (x = 0; x < width; x++) {
-			if (XGetPixel(image, x, y) == wm.colors[FACE])
-				continue;
-
-			if (x < left)
-				left = x;
-
-			if (x > right)
-				right = x;
-
-			if (y < top)
-				top = y;
-
-			if (y > bottom)
-				bottom = y;
-		}
-	}
-
-	XDestroyImage(image);
-
-	if (right < left || bottom < top)
-		return;
-
-	widget_images[index].source_x = left;
-	widget_images[index].source_y = top;
-	widget_images[index].width = (unsigned int)(right - left + 1);
-	widget_images[index].height = (unsigned int)(bottom - top + 1);
-}
-
-static void
-create_icon(int index, int size, enum builtin_icon builtin)
-{
-	widget_images[index].pixmap = builtin_icon_pixmap(wm.display, wm.root,
-		DefaultDepth(wm.display, wm.screen), size, builtin,
-		wm.colors[FACE], wm.colors);
-	widget_images[index].width = size;
-	widget_images[index].height = size;
-}
-
-void
-tray_widgets_init(void)
-{
-	int i, size;
-
-	size = taskbar_pixels(16);
-
-	if (wm.config.tray_wireguard)
-		create_icon(TRAY_ICON_NETWORK, size, BUILTIN_NETWORK);
-
-	if (wm.config.tray_battery) {
-		create_icon(TRAY_ICON_BATTERY, size, BUILTIN_BATTERY);
-		create_icon(TRAY_ICON_POWER, size, BUILTIN_POWER);
-	}
-
-	for (i = 0; i < TRAY_ICON_COUNT; i++)
-		icon_bounds(i);
-}
 
 void
 tray_widgets_free(void)
 {
-	int i;
-
 	tray_wireguard_close();
-
-	for (i = 0; i < TRAY_ICON_COUNT; i++) {
-		if (widget_images[i].pixmap)
-			XFreePixmap(wm.display, widget_images[i].pixmap);
-		widget_images[i].pixmap = None;
-	}
 }
 
 static void
-network_update(struct tray_widget *widget, double now)
+wireguard_update_widget(struct tray_widget *widget, double now)
 {
 	tray_wireguard_update(widget->text, sizeof(widget->text), now);
+	if (!strcmp(widget->text, "off")) {
+		widget->icon = TRAY_ICON_LINK_DOWN;
+		string_copy(widget->tooltip, "WireGuard off",
+			sizeof(widget->tooltip));
+	} else if (!strcmp(widget->text, "?") || !strcmp(widget->text, "...")) {
+		widget->icon = TRAY_ICON_UNKNOWN;
+		string_copy(widget->tooltip, "WireGuard status unknown",
+			sizeof(widget->tooltip));
+	} else {
+		widget->icon = TRAY_ICON_LINK_UP;
+		snprintf(widget->tooltip, sizeof(widget->tooltip),
+			"WireGuard interface up (%s)", widget->text);
+	}
 }
 
 static int
@@ -157,7 +55,7 @@ measure_widget(const struct tray_widget *widget)
 		taskbar_pixels(16);
 
 	if (widget->icon >= 0)
-		width += taskbar_pixels(20);
+		width += tray_icon_width(widget->icon) + taskbar_pixels(5);
 
 	return width;
 }
@@ -257,7 +155,7 @@ tray_widgets_draw(void)
 	height = wm.config.taskbar_height;
 
 	for (i = 0; i < sizeof(widgets) / sizeof(*widgets); i++) {
-		int color, icon, icon_x, icon_y, inset, width;
+		int color, icon, inset, width;
 
 		width = widgets[i].width;
 
@@ -268,25 +166,13 @@ tray_widgets_draw(void)
 		icon = widgets[i].icon;
 
 		if (icon >= 0) {
-			icon_x = x + taskbar_pixels(8) +
-				(taskbar_pixels(16) -
-					(int)widget_images[icon].width) /
-					2;
-			icon_y = 5 +
-				(height - 9 - (int)widget_images[icon].height) /
-					2;
-			XCopyArea(wm.display, widget_images[icon].pixmap,
-				wm.taskbar, wm.gc, widget_images[icon].source_x,
-				widget_images[icon].source_y,
-				widget_images[icon].width,
-				widget_images[icon].height, icon_x, icon_y);
-			inset = taskbar_pixels(20);
+			tray_icon_draw(icon, x + taskbar_pixels(8),
+				widgets[i].percentage);
+			inset = tray_icon_width(icon) + taskbar_pixels(5);
 		}
 
 		color = BLACK;
-		if (icon == TRAY_ICON_NETWORK &&
-			(strcmp(widgets[i].text, "off") == 0 ||
-				strcmp(widgets[i].text, "?") == 0))
+		if (icon == TRAY_ICON_LINK_DOWN || icon == TRAY_ICON_UNKNOWN)
 			color = SHADOW;
 
 		wm_draw_text(wm.taskbar, x + taskbar_pixels(8) + inset, 5,

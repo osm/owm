@@ -161,6 +161,8 @@ test_clock(void)
 	tray_clock_update(&clock, 0);
 
 	after = time(NULL);
+	assert(strlen(clock.text) == 5);
+	assert(clock.text[2] == ':');
 
 	assert(localtime_r(&before, &local) != NULL);
 	assert(strftime(expected, sizeof(expected), "%A, %d %B %Y", &local));
@@ -197,10 +199,9 @@ test_battery(void)
 	write_supply_field("Cell/status", "Discharging\n");
 	write_supply_field("Adapter/type", "Mains\n");
 	write_supply_field("Adapter/online", "0\n");
-	expect_battery("BAT 83%", TRAY_ICON_NONE);
-	widget_images[TRAY_ICON_BATTERY].pixmap = 1;
-	widget_images[TRAY_ICON_POWER].pixmap = 2;
 	expect_battery("83%", TRAY_ICON_BATTERY);
+	assert(widgets[0].percentage == 83);
+	assert(strstr(widgets[0].tooltip, "On battery"));
 	write_supply_field("Adapter/online", "1\n");
 	write_supply_field("Cell/status", "Full\n");
 	expect_battery("83%", TRAY_ICON_POWER);
@@ -214,7 +215,8 @@ test_battery(void)
 	wm.taskbar = 1;
 	widgets[0].text[0] = 0;
 	tray_widgets_update(100);
-	assert(widgets[0].width == 3 * 8 + 16 + 20);
+	assert(widgets[0].width ==
+		3 * 8 + 16 + tray_icon_width(TRAY_ICON_BATTERY) + 5);
 
 	measured = measurements;
 	left = tray_widgets_left();
@@ -236,8 +238,7 @@ test_battery(void)
 	write_supply_field("Cell/status", "Charging\n");
 	/* Fall back to battery status when online fields are unusable. */
 	expect_battery("83%", TRAY_ICON_POWER);
-	widget_images[TRAY_ICON_POWER].pixmap = None;
-	expect_battery("BAT 83%+", TRAY_ICON_NONE);
+	assert(strstr(widgets[0].tooltip, "External power"));
 	write_supply_field("Cell/present", "0\n");
 	redraws = tray_redraws = 0;
 	tray_widgets_update(142);

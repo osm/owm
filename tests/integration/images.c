@@ -559,20 +559,6 @@ taskbar_icon_rgb(int x)
 		((color.green / 257) << 8) | color.blue / 257;
 }
 
-static unsigned long
-image_pixel(Window window, int x, int y)
-{
-	XImage *image = NULL;
-	unsigned long pixel;
-
-	image = XGetImage(dpy, window, x, y, 1, 1, AllPlanes, ZPixmap);
-	CHECK(image);
-	pixel = XGetPixel(image, 0, 0);
-	XDestroyImage(image);
-
-	return pixel;
-}
-
 void
 test_background_image(void)
 {

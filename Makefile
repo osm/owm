@@ -106,7 +106,7 @@ build/tests/session-file: build/wm/session-file.o build/shared/memory.o \
 build/tests/window-positions: build/wm/window-positions.o \
 	build/shared/memory.o build/shared/settings.o build/shared/string-util.o
 
-build/tests/tray-widgets: build/shared/builtin-icons.o build/shared/memory.o \
+build/tests/tray-widgets: build/wm/tray-icons.o build/shared/memory.o \
 	build/shared/paths.o build/shared/settings.o \
 	build/shared/string-util.o build/wm/tray-battery.o \
 	build/wm/tray-clock.o build/wm/tray-wireguard.o

@@ -127,11 +127,11 @@ void
 tray_battery_update(struct tray_widget *widget, double unused)
 {
 	struct battery_state state;
-	int index, plugged;
+	int plugged;
 
 	(void)unused;
 
-	widget->text[0] = '\0';
+	widget->text[0] = widget->tooltip[0] = '\0';
 	widget->icon = TRAY_ICON_NONE;
 
 	read_battery_state(&state);
@@ -140,15 +140,9 @@ tray_battery_update(struct tray_widget *widget, double unused)
 		return;
 
 	plugged = state.have_online ? state.online : state.charging;
-	index = plugged ? TRAY_ICON_POWER : TRAY_ICON_BATTERY;
-
-	if (tray_widget_icon_available(index)) {
-		widget->icon = index;
-		snprintf(widget->text, sizeof(widget->text), "%d%%",
-			state.percentage);
-		return;
-	}
-
-	snprintf(widget->text, sizeof(widget->text), "BAT %d%%%s",
-		state.percentage, plugged ? "+" : "");
+	widget->icon = plugged ? TRAY_ICON_POWER : TRAY_ICON_BATTERY;
+	widget->percentage = state.percentage;
+	snprintf(widget->text, sizeof(widget->text), "%d%%", state.percentage);
+	snprintf(widget->tooltip, sizeof(widget->tooltip), "%s (%s)",
+		plugged ? "External power" : "On battery", widget->text);
 }

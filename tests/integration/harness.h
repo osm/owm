@@ -92,14 +92,15 @@ Window			desktop_menu(void);
 Window			taskbar_window(void);
 Window			find_icon(const char *id);
 
-void	window_move_pointer(int x, int y);
-void	click(int x, int y);
-void	right_click(int x, int y);
-void	drag(int x, int y, int dx, int dy);
-void	shortcut(KeySym key, unsigned int modifiers);
-void	type_command(const char *text);
-void	caption(Window window, enum caption_button button);
-void	close_from_menu(Window window);
-void	screenshot(const char *name);
+void		window_move_pointer(int x, int y);
+void		click(int x, int y);
+void		right_click(int x, int y);
+void		drag(int x, int y, int dx, int dy);
+void		shortcut(KeySym key, unsigned int modifiers);
+void		type_command(const char *text);
+void		caption(Window window, enum caption_button button);
+void		close_from_menu(Window window);
+unsigned long	image_pixel(Window, int, int);
+void		screenshot(const char *name);
 
 #endif

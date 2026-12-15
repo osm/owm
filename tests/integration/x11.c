@@ -242,6 +242,20 @@ find_instance(const char *name)
 	return result;
 }
 
+unsigned long
+image_pixel(Window window, int x, int y)
+{
+	XImage *image = NULL;
+	unsigned long pixel;
+
+	image = XGetImage(dpy, window, x, y, 1, 1, AllPlanes, ZPixmap);
+	CHECK(image);
+	pixel = XGetPixel(image, 0, 0);
+	XDestroyImage(image);
+
+	return pixel;
+}
+
 void
 screenshot(const char *name)
 {

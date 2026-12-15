@@ -45,7 +45,6 @@ static void		draw_buttons(const struct layout *, enum button_redraw,
 	struct client *);
 static void		redraw_buttons(enum button_redraw, struct client *);
 static void		draw_overflow(const struct layout *, int);
-static void		draw_tray_border(int);
 static void		draw_pager(const struct layout *, int);
 
 /* Keep the original proportions at 28px and grow controls with the bar. */
@@ -303,7 +302,6 @@ taskbar_init(void)
 	XChangeProperty(wm.display, wm.taskbar, wm.atoms[A_TYPE], XA_ATOM, 32,
 		PropModeReplace, (unsigned char *)&dock, 1);
 	taskbar_icons_init();
-	tray_widgets_init();
 	tray_widgets_update(monotonic_time());
 	taskbar_resize();
 	XMapRaised(wm.display, wm.taskbar);
@@ -340,25 +338,6 @@ draw_overflow(const struct layout *layout, int height)
 		taskbar_pixels(18), height - 7, 0);
 	wm_draw_text(wm.taskbar, layout->right - taskbar_pixels(14), 5,
 		taskbar_pixels(8), height - 9, ">", wm.colors[BLACK]);
-}
-
-static void
-draw_tray_border(int height)
-{
-	int tray_left, tray_right;
-
-	tray_left = tray_start();
-	tray_right = wm.width - 5;
-
-	XSetForeground(wm.display, wm.gc, wm.colors[SHADOW]);
-	XDrawLine(wm.display, wm.taskbar, wm.gc, tray_left, 4, tray_right, 4);
-	XDrawLine(wm.display, wm.taskbar, wm.gc, tray_left, 4, tray_left,
-		height - 4);
-	XSetForeground(wm.display, wm.gc, wm.colors[WHITE]);
-	XDrawLine(wm.display, wm.taskbar, wm.gc, tray_left, height - 4,
-		tray_right, height - 4);
-	XDrawLine(wm.display, wm.taskbar, wm.gc, tray_right, 4, tray_right,
-		height - 4);
 }
 
 static void
@@ -401,7 +380,6 @@ taskbar_draw_tray(void)
 	XSetForeground(wm.display, wm.gc, wm.colors[FACE]);
 	XFillRectangle(wm.display, wm.taskbar, wm.gc, left, 4,
 		wm.width - 4 - left, height - 7);
-	draw_tray_border(height);
 	tray_widgets_draw();
 }
 
@@ -422,7 +400,6 @@ taskbar_draw(void)
 	draw_buttons(&l, REDRAW_ALL, NULL);
 
 	draw_overflow(&l, height);
-	draw_tray_border(height);
 	draw_pager(&l, height);
 
 	tray_widgets_draw();

@@ -128,6 +128,8 @@ test_tray_options(void)
 		window_move_pointer(500, 400);
 		start_wm();
 		bar = attributes(taskbar_window());
+		CHECK(image_pixel(taskbar_window(), bar.width - 5, 4) ==
+			0xaca99f);
 		window_move_pointer(bar.width - 20, bar.y + bar.height / 2);
 		if (clock)
 			WAIT(named_popup("owm taskbar tooltip"));

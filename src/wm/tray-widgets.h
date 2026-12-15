@@ -5,8 +5,9 @@ enum {
 	TRAY_ICON_NONE = -1,
 	TRAY_ICON_BATTERY,
 	TRAY_ICON_POWER,
-	TRAY_ICON_NETWORK,
-	TRAY_ICON_COUNT
+	TRAY_ICON_LINK_DOWN,
+	TRAY_ICON_LINK_UP,
+	TRAY_ICON_UNKNOWN
 };
 
 struct tray_widget;
@@ -15,6 +16,7 @@ struct tray_widget {
 	char		text[64];
 	char		tooltip[128];
 	int		icon;
+	int		percentage;
 	int		width;
 	double		next_update;
 	int		interval;
@@ -23,11 +25,11 @@ struct tray_widget {
 	const int	*enabled;
 };
 
-int	tray_widget_icon_available(int);
+int	tray_icon_width(int);
+void	tray_icon_draw(int, int, int);
 void	tray_battery_update(struct tray_widget *, double);
 void	tray_clock_update(struct tray_widget *, double);
 
-void	tray_widgets_init(void);
 void	tray_widgets_free(void);
 void	tray_widgets_update(double);
 double	tray_widgets_deadline(void);
