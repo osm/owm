@@ -38,6 +38,11 @@ config_option(
 		return parse_boolean(value, &c->taskbar_hide_single_desktop);
 	}
 
+	if (strcmp(key, "titlebar_stripes") == 0) {
+		*expected = "expected true or false";
+		return parse_boolean(value, &c->titlebar_stripes);
+	}
+
 	if (strcmp(key, "titlebar_height") == 0) {
 		*expected = "expected 18–40 pixels";
 		return parse_integer(value, 18, 40, &c->titlebar_height);
@@ -241,6 +246,7 @@ config_defaults(struct config *c)
 	c->taskbar_hide_empty_desktops = 1;
 	c->taskbar_hide_single_desktop = 1;
 	c->titlebar_height = 20;
+	c->titlebar_stripes = 1;
 	c->restore_session = 1;
 	c->focus_follows_mouse = 0;
 	c->tray_battery = c->tray_wireguard = c->tray_clock = 1;

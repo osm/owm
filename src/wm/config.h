@@ -38,6 +38,7 @@ struct config {
 	int			taskbar_hide_empty_desktops;
 	int			taskbar_hide_single_desktop;
 	int			titlebar_height;
+	int			titlebar_stripes;
 	int			desktops;
 	int			double_click_ms;
 	int			move_step;

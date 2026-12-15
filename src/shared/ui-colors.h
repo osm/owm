@@ -9,6 +9,7 @@ enum {
 	SHADOW,
 	BLACK,
 	ACTIVE,
+	STRIPE,
 	COLOR_COUNT
 };
 

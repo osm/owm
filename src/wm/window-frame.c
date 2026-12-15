@@ -250,6 +250,18 @@ window_frame_draw(struct client *c)
 
 	if (text_width < available)
 		text_x += (available - text_width) / 2;
+	if (c == wm.focused && wm.config.titlebar_stripes &&
+		text_x - left >= 24) {
+		int y;
+
+		color(wm.colors[STRIPE]);
+		for (i = -2; i <= 2; i++) {
+			y = BORDER + title / 2 + i * 3;
+			line(c->frame, left + 6, y, text_x - 9, y);
+			line(c->frame, text_x + text_width + 8, y, right - 7,
+				y);
+		}
+	}
 	wm_draw_title(c->frame, text_x, BORDER, right - text_x - 4, title,
 		c->title, wm.colors[c == wm.focused ? WHITE : BLACK]);
 
