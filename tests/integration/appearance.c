@@ -134,7 +134,7 @@ check_scaled_task_icon(Window app, int size)
 	XImage *image = NULL;
 	unsigned long icon[2 + 16 * 16] = {16, 16};
 	Window bar;
-	int bar_height, icon_size, icon_x, i;
+	int bar_height, bar_width, icon_size, i, red = 0;
 
 	/*
 	 * App icons must grow with the bar, including native 16px art.
@@ -153,11 +153,15 @@ check_scaled_task_icon(Window app, int size)
 	CHECK(bar_height >= (size == 10 ? 28 : 44));
 
 	icon_size = 16 * bar_height / 28;
-	icon_x = 8 + 4 * (24 * bar_height / 28) + 5 * bar_height / 28 + 1;
-
-	image = XGetImage(dpy, bar, icon_x + icon_size - 2, bar_height / 2, 1,
-		1, AllPlanes, ZPixmap);
-	CHECK(image && XGetPixel(image, 0, 0) == 0xff0000);
+	/* Measure the solid icon independently of its centered position. */
+	bar_width = attributes(bar).width;
+	image = XGetImage(
+		dpy, bar, 0, bar_height / 2, bar_width, 1, AllPlanes, ZPixmap);
+	CHECK(image);
+	for (i = 0; i < bar_width; i++)
+		if (XGetPixel(image, i, 0) == 0xff0000)
+			red++;
+	CHECK(red == icon_size);
 	XDestroyImage(image);
 }
 

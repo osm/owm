@@ -1,7 +1,7 @@
 #include "cases.h"
 #include "harness.h"
 
-static int	taskbar_button_pressed(Window window);
+static int	taskbar_button_active(Window window);
 
 void
 test_transient_stacking(void)
@@ -194,6 +194,9 @@ test_pointer_focus(void)
 		write_config(
 			"restore_session = false\n"
 			"focus_follows_mouse = %s\n"
+			"tray_clock = false\ntray_battery = false\n"
+			"tray_cpu = false\ntray_network = false\n"
+			"tray_wireguard = false\n"
 			"taskbar_hide_empty_desktops = false\ndesktops = 4\n",
 			enabled ? "true" : "false");
 		window_move_pointer(1200, 700);
@@ -213,7 +216,7 @@ test_pointer_focus(void)
 			attributes(parent_of(b)).x == 250);
 		click(500, 250);
 		WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == b);
-		WAIT(taskbar_button_pressed(b) && !taskbar_button_pressed(a));
+		WAIT(taskbar_button_active(b) && !taskbar_button_active(a));
 		window_move_pointer(100, 160);
 
 		if (enabled) {
@@ -224,8 +227,8 @@ test_pointer_focus(void)
 
 			XGetInputFocus(dpy, &focused, &revert);
 			CHECK(focused == a);
-			WAIT(taskbar_button_pressed(a) &&
-				!taskbar_button_pressed(b));
+			WAIT(taskbar_button_active(a) &&
+				!taskbar_button_active(b));
 			CHECK(stack_position(parent_of(a)) <
 				stack_position(parent_of(b)));
 			window_move_pointer(1200, 700);
@@ -237,8 +240,8 @@ test_pointer_focus(void)
 			window_move_pointer(
 				300, 130); /* Titlebar entry also focuses. */
 			WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == b);
-			WAIT(taskbar_button_pressed(b) &&
-				!taskbar_button_pressed(a));
+			WAIT(taskbar_button_active(b) &&
+				!taskbar_button_active(a));
 			window_move_pointer(100, 160);
 			WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == a);
 			click(100, 160);
@@ -268,11 +271,11 @@ test_pointer_focus(void)
 		XSetInputFocus(dpy, a, RevertToPointerRoot, CurrentTime);
 		XFlush(dpy);
 		WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == a);
-		WAIT(taskbar_button_pressed(a) && !taskbar_button_pressed(b));
+		WAIT(taskbar_button_active(a) && !taskbar_button_active(b));
 		XSetInputFocus(dpy, b, RevertToPointerRoot, CurrentTime);
 		XFlush(dpy);
 		WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == b);
-		WAIT(taskbar_button_pressed(b) && !taskbar_button_pressed(a));
+		WAIT(taskbar_button_active(b) && !taskbar_button_active(a));
 		shortcut(XK_Tab, Mod1Mask);
 		WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == a);
 		shortcut(XK_Tab, Mod1Mask);
@@ -287,10 +290,8 @@ test_pointer_focus(void)
 }
 
 static int
-taskbar_button_pressed(Window window)
+taskbar_button_active(Window window)
 {
-	XImage *image = NULL;
-	XColor color = {0};
 	unsigned long *clients = NULL;
 	unsigned long count;
 	unsigned long index = 0;
@@ -299,19 +300,11 @@ taskbar_button_pressed(Window window)
 
 	while (index < count && clients[index] != window)
 		index++;
-	CHECK(index < count && count <= 3);
+	CHECK(index < count && count == 2);
 	XFree(clients);
 
-	image = XGetImage(dpy, taskbar_window(), 107 + index * 180, 4, 1, 1,
-		AllPlanes, ZPixmap);
+	/* Sample beneath the centered label, clear of the icon. */
 
-	CHECK(image);
-
-	color.pixel = XGetPixel(image, 0, 0);
-
-	XQueryColor(dpy, DefaultColormap(dpy, DefaultScreen(dpy)), &color);
-	XDestroyImage(image);
-
-	return color.red / 257 == 101 && color.green / 257 == 101 &&
-		color.blue / 257 == 94;
+	return image_pixel(taskbar_window(), index == 0 ? 404 : 987, 23) ==
+		0x526b78;
 }

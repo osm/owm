@@ -40,6 +40,7 @@ void	test_background_image(void);
 void	test_desktop_icon_scaling(void);
 void	test_restart(void);
 void	test_pointer_focus(void);
+void	test_taskbar_widths(void);
 void	test_tray_tooltip(void);
 void	test_taskbar_tooltip(void);
 void	test_tray_options(void);

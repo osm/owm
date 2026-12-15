@@ -1,10 +1,11 @@
+#include <string.h>
+
 #include "clock.h"
 #include "tray-widgets.h"
 #include "wm.h"
 
 enum {
 	BUTTON_MIN_WIDTH = 72,
-	BUTTON_MAX_WIDTH = 180,
 	BUTTON_GAP = 3,
 	PAGER_CELL_WIDTH = 24,
 	PAGER_BUTTON_WIDTH = 22,
@@ -21,7 +22,7 @@ struct layout {
 	int	count;
 	int	shown;
 	int	start;
-	int	width;
+	int	span;
 	int	right;
 	int	overflow;
 };
@@ -38,8 +39,11 @@ static int		pager_start(void);
 static int		tray_start(void);
 static int		task_entry(const struct client *);
 static struct layout	layout(void);
+static int		button_start(const struct layout *, int);
 static int		active_for(struct client *, struct client *);
 static int		active(struct client *);
+static void		draw_item(int, int, const char *, int, int,
+	struct client *);
 static void		draw_button(struct client *, int, int);
 static void		draw_buttons(const struct layout *, enum button_redraw,
 	struct client *);
@@ -137,7 +141,7 @@ layout(void)
 
 	if (l.overflow) {
 		l.start += taskbar_pixels(OVERFLOW_CELL_WIDTH);
-		available -= taskbar_pixels(2 * OVERFLOW_CELL_WIDTH);
+		available -= 2 * taskbar_pixels(OVERFLOW_CELL_WIDTH);
 	}
 
 	l.shown = l.overflow ? available / taskbar_pixels(BUTTON_MIN_WIDTH)
@@ -154,12 +158,19 @@ layout(void)
 
 	if (first_button < 0 || !l.overflow)
 		first_button = 0;
-	l.width = l.shown ? available / l.shown : 0;
-
-	if (l.width > taskbar_pixels(BUTTON_MAX_WIDTH))
-		l.width = taskbar_pixels(BUTTON_MAX_WIDTH);
+	l.span = available;
 
 	return l;
+}
+
+/*
+ * Divide at the edges so rounding never leaves spare pixels on the right.
+ * Include a final virtual gap, removed from each button's right edge.
+ */
+static int
+button_start(const struct layout *l, int index)
+{
+	return l->start + index * (l->span + BUTTON_GAP) / l->shown;
 }
 
 static int
@@ -183,26 +194,63 @@ active(struct client *c)
 	return active_for(c, wm.focused);
 }
 
+/* Center the icon and label together, keeping the gap fixed. */
+static void
+draw_item(int x, int width, const char *label, int highlight, int dim,
+	struct client *client)
+{
+	int available, color, height, icon, inset, text_width, text_x;
+
+	height = wm.config.taskbar_height - 7;
+	if (width <= 0)
+		return;
+	XSetForeground(wm.display, wm.gc, wm.colors[FACE]);
+	XFillRectangle(wm.display, wm.taskbar, wm.gc, x, 4, width, height);
+	XSetForeground(wm.display, wm.gc, wm.colors[SHADOW]);
+	XDrawLine(wm.display, wm.taskbar, wm.gc, x + width - 1, 7,
+		x + width - 1, height);
+
+	icon = taskbar_pixels(TASKBAR_ICON_SIZE);
+	if (highlight) {
+		int top;
+
+		/*
+		 * Align both underlines below the icons, even on compact bars.
+		 */
+		top = (wm.config.taskbar_height - icon) / 2 + icon;
+		if (top < height)
+			top = height;
+		XSetForeground(wm.display, wm.gc, wm.colors[ACTIVE]);
+		XFillRectangle(wm.display, wm.taskbar, wm.gc, x, top, width, 2);
+	}
+
+	inset = client ? icon + taskbar_pixels(4) : 0;
+	available = width - inset - (client ? 2 * taskbar_pixels(5) : 4);
+	if (available <= 0) {
+		if (client && width >= icon)
+			taskbar_icon_draw(client, wm.taskbar,
+				x + (width - icon) / 2,
+				(wm.config.taskbar_height - icon) / 2, 0);
+		return;
+	}
+	text_width = font_width(wm.font, label, (int)strlen(label));
+	if (text_width > available)
+		text_width = available;
+	text_x = x + (width - inset - text_width) / 2 + inset;
+	if (client)
+		taskbar_icon_draw(client, wm.taskbar, text_x - inset,
+			(wm.config.taskbar_height - icon) / 2, 0);
+
+	color = dim && !highlight ? SHADOW : BLACK;
+	wm_draw_title(wm.taskbar, text_x, 4, text_width, height, label,
+		wm.colors[color]);
+}
+
 static void
 draw_button(struct client *c, int x, int width)
 {
-	int height, pressed;
-
-	height = wm.config.taskbar_height;
-	pressed = active(c) && !c->minimized;
-
-	wm_draw_surface(wm.taskbar, x, 4, width - BUTTON_GAP, height - 7,
-		wm.colors[pressed ? LIGHT : FACE], pressed);
-
-	if (width >= taskbar_pixels(28))
-		taskbar_icon_draw(c, wm.taskbar,
-			x + taskbar_pixels(5) + pressed,
-			(height - taskbar_pixels(TASKBAR_ICON_SIZE)) / 2 +
-				pressed,
-			pressed);
-	wm_draw_text(wm.taskbar, x + taskbar_pixels(25) + pressed, 5 + pressed,
-		width - taskbar_pixels(35), height - 9, c->title,
-		wm.colors[BLACK]);
+	draw_item(x, width, c->title, active(c) && !c->minimized, c->minimized,
+		c);
 }
 
 /* Target is the changed client or previous focus, according to the mode. */
@@ -228,13 +276,13 @@ draw_buttons(
 		if (visible >= l->shown)
 			break;
 
-		x = l->start + visible++ * l->width;
+		x = button_start(l, visible++);
 
 		if (mode == REDRAW_CLIENT && c != target)
 			continue;
 		if (mode == REDRAW_FOCUS && active_for(c, target) == active(c))
 			continue;
-		draw_button(c, x, l->width);
+		draw_button(c, x, button_start(l, visible) - x - BUTTON_GAP);
 	}
 }
 
@@ -413,12 +461,22 @@ taskbar_client_at(int x, int y)
 	int i, target;
 
 	l = layout();
-	if (y < 4 || y >= wm.config.taskbar_height - 3 || l.width <= 0 ||
-		x < l.start || x >= l.start + l.shown * l.width ||
-		(x - l.start) % l.width >= l.width - BUTTON_GAP)
+	if (y < 4 || y >= wm.config.taskbar_height - 3 || x < l.start ||
+		x >= l.start + l.span)
 		return NULL;
 
-	target = first_button + (x - l.start) / l.width;
+	for (target = 0; target < l.shown; target++) {
+		int next;
+
+		next = button_start(&l, target + 1);
+		if (x < next - BUTTON_GAP)
+			break;
+		if (x < next)
+			return NULL;
+	}
+	if (target == l.shown)
+		return NULL;
+	target += first_button;
 	i = 0;
 	for (c = wm.clients; c != NULL; c = c->next) {
 		if (!task_entry(c))

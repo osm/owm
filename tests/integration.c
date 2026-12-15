@@ -39,6 +39,7 @@ static const struct {
 	{"desktop-icon-scaling", test_desktop_icon_scaling},
 	{"restart", test_restart},
 	{"pointer-focus", test_pointer_focus},
+	{"taskbar-widths", test_taskbar_widths},
 	{"tray-tooltip", test_tray_tooltip},
 	{"taskbar-tooltip", test_taskbar_tooltip},
 	{"tray-options", test_tray_options},

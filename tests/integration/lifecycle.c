@@ -110,7 +110,7 @@ test_lifecycle(void)
 	CHECK(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == kernel);
 	click(170, 786);
 	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == quake);
-	click(350, 786);
+	click(760, 786);
 	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == kernel);
 	click(170, 786);
 	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == quake);
@@ -131,7 +131,7 @@ test_lifecycle(void)
 	caption(dialog, CAPTION_MINIMIZE);
 	WAIT(state(dialog, "_NET_WM_STATE_HIDDEN") &&
 		state(kernel, "_NET_WM_STATE_HIDDEN"));
-	click(350, 786);
+	click(760, 786);
 	WAIT(!state(dialog, "_NET_WM_STATE_HIDDEN") &&
 		!state(kernel, "_NET_WM_STATE_HIDDEN"));
 	CHECK(attributes(parent_of(dialog)).map_state == IsViewable);

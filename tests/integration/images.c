@@ -407,7 +407,9 @@ test_desktop_icon_scaling(void)
 void
 test_taskbar_icons(void)
 {
+	struct text_font *font = NULL;
 	XWMHints hints = {0};
+	int group, left, one, span, two;
 	XColor green;
 	GC gc = NULL;
 	Pixmap legacy;
@@ -418,27 +420,43 @@ test_taskbar_icons(void)
 	unsigned int i;
 
 	create_icon_images();
-	write_config("taskbar_hide_empty_desktops = false\ndesktops = 4\n"
+	write_config(
+		"taskbar_hide_empty_desktops = false\ndesktops = 4\n"
+		"tray_clock = false\ntray_cpu = false\ntray_network = false\n"
+		"tray_battery = false\ntray_wireguard = false\n"
 		"desktop_icon = \"configured | Configured | true | "
 		"%s/owm/test.png\"\n"
 		"desktop_icon = \"server | Server | true | terminal\"\n",
 		getenv("XDG_CONFIG_HOME"));
 	start_wm();
+	/*
+	 * Four desktop cells precede the task area. Two apps share a 3px gap.
+	 */
+	font = font_open(dpy, "Liberation Mono:size=10");
+	CHECK(font);
+	group = 16 + 4 + font_width(font, "Taskbar icon", 12);
+	font_close(font);
+	left = 8 + 4 * 24;
+	span = 1268 - left;
+	one = left + (span - group) / 2;
+	two = left + ((span - 3) / 2 - group) / 2;
 	window = make_window("taskbar-icon", "Taskbar icon", 0);
 	XMapWindow(dpy, window);
 	XFlush(dpy);
 	WAIT(count_clients() == 1);
 	/* Fallback padding must match both selected and unselected buttons. */
-	WAIT(taskbar_icon_rgb(110) == 0xd6d2c7);
+	WAIT(taskbar_icon_rgb(one + 1) == 0xaca99f);
+	WAIT(taskbar_icon_rgb(one + 17) == 0xaca99f);
 	other = make_window("fallback-focus", "Other window", 0);
 	XMapWindow(dpy, other);
 	XFlush(dpy);
 	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == other);
-	WAIT(taskbar_icon_rgb(110) == 0xaca99f);
+	WAIT(taskbar_icon_rgb(two + 1) == 0xaca99f);
+	CHECK(taskbar_icon_rgb(two + 17) == 0xaca99f);
 	XDestroyWindow(dpy, other);
 	XFlush(dpy);
 	WAIT(count_clients() == 1);
-	WAIT(taskbar_icon_rgb(110) == 0xd6d2c7);
+	WAIT(taskbar_icon_rgb(one + 1) == 0xaca99f);
 
 	pixels[0] = pixels[1] = 32;
 
@@ -452,22 +470,25 @@ test_taskbar_icons(void)
 		PropModeReplace, (unsigned char *)pixels,
 		sizeof(pixels) / sizeof(*pixels));
 	XFlush(dpy);
-	WAIT(taskbar_icon_rgb(114) == 0xff0000); /* Native 16px variant wins. */
+	/* Native 16px variant wins and ends four pixels before the label. */
+	WAIT(taskbar_icon_rgb(one) == 0xff0000);
+	CHECK(taskbar_icon_rgb(one + 15) == 0xff0000);
+	CHECK(taskbar_icon_rgb(one + 16) == 0xaca99f);
 	for (i = 2; i < 2 + 32 * 32; i++)
 		pixels[i] = 0x800000ff;
 	XChangeProperty(dpy, window, atom("_NET_WM_ICON"), XA_CARDINAL, 32,
 		PropModeReplace, (unsigned char *)pixels, 2 + 32 * 32);
 	XFlush(dpy);
-	WAIT(taskbar_icon_rgb(114) ==
-		0x6b69e3); /* 50% blue over the active button. */
+	WAIT(taskbar_icon_rgb(one + 5) ==
+		0x5654cf); /* 50% blue over the active button. */
 	other = make_window("icon-focus", "Other window", 0);
 	XMapWindow(dpy, other);
 	XFlush(dpy);
 	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == other);
-	WAIT(taskbar_icon_rgb(114) == 0x5654cf); /* Inactive background. */
+	WAIT(taskbar_icon_rgb(two + 5) == 0x5654cf); /* Inactive background. */
 	message(window, "_NET_ACTIVE_WINDOW", 1, CurrentTime, 0);
 	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == window);
-	WAIT(taskbar_icon_rgb(114) == 0x6b69e3);
+	WAIT(taskbar_icon_rgb(two + 5) == 0x5654cf);
 	XDestroyWindow(dpy, other);
 	XFlush(dpy);
 	WAIT(count_clients() == 1);
@@ -478,12 +499,12 @@ test_taskbar_icons(void)
 	XChangeProperty(dpy, window, atom("_NET_WM_ICON"), XA_CARDINAL, 32,
 		PropModeReplace, (unsigned char *)pixels, 2 + 32 * 32);
 	XFlush(dpy);
-	WAIT(taskbar_icon_rgb(114) == 0xd6d2c7);
+	WAIT(taskbar_icon_rgb(one + 5) == 0xaca99f);
 
 	XChangeProperty(dpy, window, atom("_NET_WM_ICON"), XA_CARDINAL, 32,
 		PropModeReplace, (unsigned char *)invalid, 3);
 	XFlush(dpy);
-	WAIT(taskbar_icon_rgb(114) ==
+	WAIT(taskbar_icon_rgb(one + 5) ==
 		0xf6f3e8); /* Malformed artwork uses generic fallback. */
 	XDeleteProperty(dpy, window, atom("_NET_WM_ICON"));
 
@@ -503,30 +524,30 @@ test_taskbar_icons(void)
 
 	XSetWMHints(dpy, window, &hints);
 	XFlush(dpy);
-	WAIT(taskbar_icon_rgb(114) == 0x00ff00);
+	WAIT(taskbar_icon_rgb(one + 5) == 0x00ff00);
 	XSetClassHint(dpy, window, &klass);
 	XFlush(dpy);
-	WAIT(taskbar_icon_rgb(114) == 0xff0000);
+	WAIT(taskbar_icon_rgb(one + 5) == 0xff0000);
 	for (i = 2; i < 2 + 32 * 32; i++)
 		pixels[i] = 0xff0000ff;
 	XChangeProperty(dpy, window, atom("_NET_WM_ICON"), XA_CARDINAL, 32,
 		PropModeReplace, (unsigned char *)pixels, 2 + 32 * 32);
 	XFlush(dpy);
-	WAIT(taskbar_icon_rgb(114) == 0xff0000);
+	WAIT(taskbar_icon_rgb(one + 5) == 0xff0000);
 	klass.res_name = "server";
 	XSetClassHint(dpy, window, &klass);
 	XFlush(dpy);
-	WAIT(taskbar_icon_rgb(122) == 0x252722);
+	WAIT(taskbar_icon_rgb(one + 13) == 0x252722);
 	klass.res_name = "taskbar-icon";
 	XSetClassHint(dpy, window, &klass);
 	XFlush(dpy);
-	WAIT(taskbar_icon_rgb(114) == 0x0000ff);
+	WAIT(taskbar_icon_rgb(one + 5) == 0x0000ff);
 	XDeleteProperty(dpy, window, atom("_NET_WM_ICON"));
 	XFlush(dpy);
-	WAIT(taskbar_icon_rgb(114) == 0x00ff00);
+	WAIT(taskbar_icon_rgb(one + 5) == 0x00ff00);
 	XDeleteProperty(dpy, window, XA_WM_HINTS);
 	XFlush(dpy);
-	WAIT(taskbar_icon_rgb(114) == 0xf6f3e8);
+	WAIT(taskbar_icon_rgb(one + 5) == 0xf6f3e8);
 	XFreeGC(dpy, gc);
 	XFreePixmap(dpy, legacy);
 	XFreeColors(dpy, DefaultColormap(dpy, DefaultScreen(dpy)), &green.pixel,

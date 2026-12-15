@@ -2,6 +2,73 @@
 #include "harness.h"
 
 void
+test_taskbar_widths(void)
+{
+	Window apps[18], bar;
+	int i;
+
+	write_config(
+		"restore_session = false\ndesktops = 1\n"
+		"tray_battery = false\ntray_wireguard = false\n"
+		"tray_cpu = false\ntray_network = false\ntray_clock = false\n");
+	start_wm();
+	bar = taskbar_window();
+	for (i = 0; i < 18; i++) {
+		apps[i] = make_window("task", "st", 0);
+		XMapWindow(dpy, apps[i]);
+		XFlush(dpy);
+		WAIT(count_clients() == i + 1);
+		if (i == 0) {
+			/* The last available pixel belongs to the only task. */
+			WAIT(image_pixel(bar, 1267, 14) == 0x65655e);
+			WAIT(image_pixel(bar, 4, 22) == 0x526b78);
+			CHECK(image_pixel(bar, 1267, 23) == 0x526b78);
+			CHECK(image_pixel(bar, 646, 24) == 0xaca99f);
+			CHECK(image_pixel(bar, 646, 5) == 0xaca99f);
+			click(1267, 786);
+			WAIT(state(apps[0], "_NET_WM_STATE_HIDDEN"));
+			click(1267, 786);
+			WAIT(!state(apps[0], "_NET_WM_STATE_HIDDEN"));
+		}
+		if (i == 2) {
+			/* Three tasks share 1264 pixels with two 3px gaps. */
+			click(422, 786);
+			WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) ==
+				apps[0]);
+			click(425, 786);
+			CHECK(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) ==
+				apps[0]);
+			click(426, 786);
+			WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) ==
+				apps[1]);
+			WAIT(image_pixel(bar, 426, 22) == 0x526b78);
+			CHECK(image_pixel(bar, 844, 23) == 0x526b78);
+			CHECK(image_pixel(bar, 425, 22) == 0xaca99f);
+			CHECK(image_pixel(bar, 845, 22) == 0xaca99f);
+			CHECK(image_pixel(bar, 422, 22) == 0xaca99f);
+			click(848, 786);
+			WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) ==
+				apps[2]);
+			WAIT(image_pixel(bar, 1267, 14) == 0x65655e);
+		}
+	}
+	/* The overflow arrows page through the same list. */
+	click(30, 786);
+	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == apps[0]);
+	click(1256, 786);
+	click(30, 786);
+	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == apps[1]);
+	click(12, 786);
+	click(30, 786);
+	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == apps[0]);
+	for (i = 0; i < 18; i++)
+		XDestroyWindow(dpy, apps[i]);
+	XFlush(dpy);
+	WAIT(count_clients() == 0);
+	stop_wm();
+}
+
+void
 test_tray_tooltip(void)
 {
 	XWindowAttributes bar, bounds;
