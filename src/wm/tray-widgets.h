@@ -32,6 +32,9 @@ void	tray_icon_draw(int, int, int);
 void	tray_battery_update(struct tray_widget *, double);
 void	tray_cpu_update(struct tray_widget *, double);
 void	tray_cpu_draw(int, int, int, int);
+void	tray_network_update(struct tray_widget *, double);
+void	tray_network_draw(int, int, int, int);
+void	tray_network_free(void);
 void	tray_clock_update(struct tray_widget *, double);
 
 void	tray_widgets_free(void);

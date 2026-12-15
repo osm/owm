@@ -52,9 +52,10 @@ test_taskbar_tooltip(void)
 	int i, revert;
 	char title[2048];
 
-	write_config("restore_session = false\ndesktops = 1\n"
+	write_config(
+		"restore_session = false\ndesktops = 1\n"
 		"tray_battery = false\ntray_wireguard = false\n"
-		"tray_cpu = false\ntray_clock = false\n");
+		"tray_cpu = false\ntray_network = false\ntray_clock = false\n");
 	window_move_pointer(500, 400);
 	start_wm();
 
@@ -116,31 +117,37 @@ void
 test_tray_options(void)
 {
 	XWindowAttributes bar;
-	int clock;
+	int mode;
 
-	for (clock = 0; clock <= 1; clock++) {
+	for (mode = 0; mode < 3; mode++) {
 		write_config(
 			"restore_session = false\ntray_battery = false\n"
-			"tray_wireguard = false\ntray_cpu = false\ntray_clock = %s\n"
+			"tray_wireguard = false\ntray_cpu = false\n"
+			"tray_network = %s\ntray_clock = %s\n"
 			"tray_battery = perhaps\ntray_wireguard = perhaps\n"
-			"tray_clock = perhaps\n",
-			clock ? "true" : "false");
+			"tray_network = perhaps\ntray_clock = perhaps\n",
+			mode == 2 ? "true" : "false",
+			mode == 1 ? "true" : "false");
 		window_move_pointer(500, 400);
 		start_wm();
 		bar = attributes(taskbar_window());
 		CHECK(image_pixel(taskbar_window(), bar.width - 5, 4) ==
 			0xaca99f);
 		window_move_pointer(bar.width - 20, bar.y + bar.height / 2);
-		if (clock)
+		if (mode != 0)
 			WAIT(named_popup("owm taskbar tooltip"));
 		else {
 			pause_ms(800);
 			CHECK(!named_popup("owm taskbar tooltip"));
 		}
+		if (mode == 2)
+			CHECK(image_pixel(taskbar_window(), bar.width - 52,
+				7) == 0x526b78);
 		stop_wm();
 	}
 
 	CHECK(log_contains("tray_battery: expected true or false"));
 	CHECK(log_contains("tray_wireguard: expected true or false"));
+	CHECK(log_contains("tray_network: expected true or false"));
 	CHECK(log_contains("tray_clock: expected true or false"));
 }

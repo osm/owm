@@ -11,6 +11,7 @@
 
 #include "../src/shared/string-util.h"
 #include "../src/wm/tray-cpu.c"
+#include "../src/wm/tray-network.c"
 #include "../src/wm/tray-widgets.c"
 
 struct wm wm;
@@ -24,6 +25,7 @@ static void	test_widget_update(struct tray_widget *, double);
 static void	test_widget_options(void);
 static void	test_clock(void);
 static void	test_cpu(void);
+static void	test_network(void);
 static void	test_battery(void);
 
 int
@@ -86,6 +88,46 @@ test_cpu(void)
 }
 
 static void
+test_network(void)
+{
+	FILE *file = NULL;
+	int last = TRAY_SAMPLES - 1;
+
+	file = tmpfile();
+	assert(file);
+	fputs("lo: 88 0 0 0 0 0 0 0 88\n"
+	"eth0: 100 0 0 0 0 0 0 0 200\n",
+		file);
+	rewind(file);
+	sample_network(file, 10);
+	fclose(file);
+	assert(received[last] == 0 && sent[last] == 0);
+
+	file = tmpfile();
+	assert(file);
+	fputs("lo: 900 0 0 0 0 0 0 0 900\n"
+	"wg0: 1000 0 0 0 0 0 0 0 2000\n"
+	"eth0: 500 0 0 0 0 0 0 0 300\n",
+		file);
+	rewind(file);
+	sample_network(file, 12);
+	fclose(file);
+	assert(received[last] == 200 && sent[last] == 50);
+
+	file = tmpfile();
+	assert(file);
+	fputs("eth0: 10 0 0 0 0 0 0 0 40\n"
+	"wg0: 1400 0 0 0 0 0 0 0 2600\n",
+		file);
+	rewind(file);
+	sample_network(file, 13);
+	fclose(file);
+	assert(received[last] == 400 && sent[last] == 600);
+	assert(received[last - 1] == 200);
+	tray_network_free();
+}
+
+static void
 write_supply_field(const char *name, const char *value)
 {
 	FILE *file = NULL;
@@ -126,23 +168,24 @@ test_widget_options(void)
 
 	wm.width = 1280;
 	wm.config.taskbar_height = 28;
-	for (i = 0; i < 4; i++) {
+	for (i = 0; i < 5; i++) {
 		widgets[i].update = test_widget_update;
 		widgets[i].next_update = 0;
 	}
 
-	for (mask = 15; mask >= 0; mask--) {
+	for (mask = 31; mask >= 0; mask--) {
 		int enabled, left;
 
 		wm.config.tray_battery = (mask & 1) != 0;
 		wm.config.tray_wireguard = (mask & 2) != 0;
 		wm.config.tray_cpu = (mask & 4) != 0;
-		wm.config.tray_clock = (mask & 8) != 0;
+		wm.config.tray_network = (mask & 8) != 0;
+		wm.config.tray_clock = (mask & 16) != 0;
 		updates = 0;
-		tray_widgets_update(1000 + (15 - mask) * 30);
+		tray_widgets_update(1000 + (31 - mask) * 30);
 		enabled = 0;
 		left = tray_widgets_left();
-		for (i = 0; i < 4; i++) {
+		for (i = 0; i < 5; i++) {
 			if (!(mask & (1 << i))) {
 				assert(widgets[i].width == 0);
 				assert(!*widgets[i].text &&
@@ -163,8 +206,8 @@ test_widget_options(void)
 		} else {
 			double now, interval;
 
-			now = 1000 + (15 - mask) * 30;
-			interval = mask & 14 ? 1 : 20;
+			now = 1000 + (31 - mask) * 30;
+			interval = mask & 30 ? 1 : 20;
 			assert(tray_widgets_deadline() == now + interval);
 		}
 	}
@@ -289,6 +332,7 @@ int
 main(void)
 {
 	test_cpu();
+	test_network();
 	test_clock();
 	test_battery();
 	test_widget_options();

@@ -17,6 +17,8 @@ static struct tray_widget widgets[] = {
 		&wm.config.tray_wireguard, NULL},
 	{"", "", TRAY_ICON_NONE, 0, 0, 0, 1, tray_cpu_update,
 		&wm.config.tray_cpu, tray_cpu_draw},
+	{"", "", TRAY_ICON_NONE, 0, 0, 0, 1, tray_network_update,
+		&wm.config.tray_network, tray_network_draw},
 	{"", "", TRAY_ICON_NONE, 0, 0, 0, 1, tray_clock_update,
 		&wm.config.tray_clock, NULL}};
 
@@ -24,6 +26,7 @@ void
 tray_widgets_free(void)
 {
 	tray_wireguard_close();
+	tray_network_free();
 }
 
 static void

@@ -310,8 +310,9 @@ test_restore_child_exit(void)
 {
 	FILE *session = NULL;
 
-	write_config("tray_battery = false\ntray_wireguard = false\n"
-		"tray_cpu = false\ntray_clock = false\n");
+	write_config(
+		"tray_battery = false\ntray_wireguard = false\n"
+		"tray_cpu = false\ntray_network = false\ntray_clock = false\n");
 	session = fopen(session_path, "w");
 	CHECK(session != NULL);
 	fputs("window {\nclass = \"OwmTest\"\ninstance = \"failed\"\n"

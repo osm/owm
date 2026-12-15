@@ -49,6 +49,7 @@ struct config {
 	int			tray_battery;
 	int			tray_wireguard;
 	int			tray_cpu;
+	int			tray_network;
 	int			tray_clock;
 	char			background_color[8];
 	char			background_image[PATH_MAX];
