@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "../src/shared/string-util.h"
+#include "../src/wm/tray-cpu.c"
 #include "../src/wm/tray-widgets.c"
 
 struct wm wm;
@@ -22,6 +23,7 @@ static void	expect_battery(const char *, int);
 static void	test_widget_update(struct tray_widget *, double);
 static void	test_widget_options(void);
 static void	test_clock(void);
+static void	test_cpu(void);
 static void	test_battery(void);
 
 int
@@ -66,6 +68,24 @@ wm_draw_text(Window window, int x, int y, int width, int height,
 }
 
 static void
+test_cpu(void)
+{
+	record_sample(100, 200);
+	assert(history[TRAY_SAMPLES - 1] == 0);
+	record_sample(125, 275);
+	assert(history[TRAY_SAMPLES - 1] == 25);
+	record_sample(225, 275);
+	assert(history[TRAY_SAMPLES - 2] == 25 &&
+		history[TRAY_SAMPLES - 1] == 100);
+	record_sample(225, 275);
+	assert(history[TRAY_SAMPLES - 1] == 0);
+	assert(tray_graph_peak(history, 39, 40) == 100);
+	assert(tray_graph_peak(history, 79, 80) == 0);
+	record_sample(1, 1);
+	assert(history[TRAY_SAMPLES - 1] == 0);
+}
+
+static void
 write_supply_field(const char *name, const char *value)
 {
 	FILE *file = NULL;
@@ -93,6 +113,7 @@ test_widget_update(struct tray_widget *widget, double now)
 {
 	(void)now;
 	updates++;
+	widget->width = 64;
 	string_copy(widget->text, "widget", sizeof(widget->text));
 	string_copy(widget->tooltip, "widget", sizeof(widget->tooltip));
 	widget->icon = TRAY_ICON_NONE;
@@ -105,22 +126,23 @@ test_widget_options(void)
 
 	wm.width = 1280;
 	wm.config.taskbar_height = 28;
-	for (i = 0; i < 3; i++) {
+	for (i = 0; i < 4; i++) {
 		widgets[i].update = test_widget_update;
 		widgets[i].next_update = 0;
 	}
 
-	for (mask = 7; mask >= 0; mask--) {
+	for (mask = 15; mask >= 0; mask--) {
 		int enabled, left;
 
 		wm.config.tray_battery = (mask & 1) != 0;
 		wm.config.tray_wireguard = (mask & 2) != 0;
-		wm.config.tray_clock = (mask & 4) != 0;
+		wm.config.tray_cpu = (mask & 4) != 0;
+		wm.config.tray_clock = (mask & 8) != 0;
 		updates = 0;
-		tray_widgets_update(1000 + (7 - mask) * 30);
+		tray_widgets_update(1000 + (15 - mask) * 30);
 		enabled = 0;
 		left = tray_widgets_left();
-		for (i = 0; i < 3; i++) {
+		for (i = 0; i < 4; i++) {
 			if (!(mask & (1 << i))) {
 				assert(widgets[i].width == 0);
 				assert(!*widgets[i].text &&
@@ -141,8 +163,8 @@ test_widget_options(void)
 		} else {
 			double now, interval;
 
-			now = 1000 + (7 - mask) * 30;
-			interval = mask & 6 ? 1 : 20;
+			now = 1000 + (15 - mask) * 30;
+			interval = mask & 14 ? 1 : 20;
 			assert(tray_widgets_deadline() == now + interval);
 		}
 	}
@@ -266,6 +288,7 @@ test_battery(void)
 int
 main(void)
 {
+	test_cpu();
 	test_clock();
 	test_battery();
 	test_widget_options();

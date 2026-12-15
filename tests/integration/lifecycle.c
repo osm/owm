@@ -206,7 +206,7 @@ test_signal_shutdown(void)
 	Window survivor;
 
 	write_config("restore_session = false\ntray_battery = false\n"
-		"tray_wireguard = false\ntray_clock = false\n");
+		"tray_wireguard = false\ntray_cpu = false\ntray_clock = false\n");
 	start_wm();
 	survivor = make_window("survivor", "Signal cleanup", 0);
 

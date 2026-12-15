@@ -12,11 +12,13 @@ static int	update_widget(struct tray_widget *, double);
 
 static struct tray_widget widgets[] = {
 	{"", "", TRAY_ICON_NONE, 0, 0, 0, 20, tray_battery_update,
-		&wm.config.tray_battery},
+		&wm.config.tray_battery, NULL},
 	{"", "", TRAY_ICON_UNKNOWN, 0, 0, 0, 1, wireguard_update_widget,
-		&wm.config.tray_wireguard},
+		&wm.config.tray_wireguard, NULL},
+	{"", "", TRAY_ICON_NONE, 0, 0, 0, 1, tray_cpu_update,
+		&wm.config.tray_cpu, tray_cpu_draw},
 	{"", "", TRAY_ICON_NONE, 0, 0, 0, 1, tray_clock_update,
-		&wm.config.tray_clock}};
+		&wm.config.tray_clock, NULL}};
 
 void
 tray_widgets_free(void)
@@ -83,6 +85,9 @@ update_widget(struct tray_widget *widget, double now)
 
 	widget->update(widget, now);
 	widget->next_update = now + widget->interval;
+
+	if (widget->draw != NULL)
+		return 1;
 
 	if (strcmp(old_text, widget->text) == 0 && old_icon == widget->icon)
 		return 0;
@@ -161,6 +166,20 @@ tray_widgets_draw(void)
 
 		if (width == 0)
 			continue;
+
+		if (widgets[i].draw != NULL) {
+			int top;
+
+			inset = taskbar_pixels(4);
+			top = height < 26 ? 6 : 7;
+			XSetForeground(wm.display, wm.gc, wm.colors[ACTIVE]);
+			XFillRectangle(wm.display, wm.taskbar, wm.gc, x + inset,
+				top, width - 2 * inset, height + 1 - 2 * top);
+			widgets[i].draw(x + inset + 2, top + 2,
+				width - 2 * inset - 4, height - 3 - 2 * top);
+			x += width;
+			continue;
+		}
 
 		inset = 0;
 		icon = widgets[i].icon;

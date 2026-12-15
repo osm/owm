@@ -48,6 +48,7 @@ struct config {
 	int			focus_follows_mouse;
 	int			tray_battery;
 	int			tray_wireguard;
+	int			tray_cpu;
 	int			tray_clock;
 	char			background_color[8];
 	char			background_image[PATH_MAX];

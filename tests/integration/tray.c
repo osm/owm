@@ -54,7 +54,7 @@ test_taskbar_tooltip(void)
 
 	write_config("restore_session = false\ndesktops = 1\n"
 		"tray_battery = false\ntray_wireguard = false\n"
-		"tray_clock = false\n");
+		"tray_cpu = false\ntray_clock = false\n");
 	window_move_pointer(500, 400);
 	start_wm();
 
@@ -121,7 +121,7 @@ test_tray_options(void)
 	for (clock = 0; clock <= 1; clock++) {
 		write_config(
 			"restore_session = false\ntray_battery = false\n"
-			"tray_wireguard = false\ntray_clock = %s\n"
+			"tray_wireguard = false\ntray_cpu = false\ntray_clock = %s\n"
 			"tray_battery = perhaps\ntray_wireguard = perhaps\n"
 			"tray_clock = perhaps\n",
 			clock ? "true" : "false");

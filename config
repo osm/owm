@@ -86,4 +86,5 @@ desktop_icon = "chrome | Google Chrome | google-chrome --ozone-platform=x11 | /o
 # Tray widgets
 tray_battery = true
 tray_wireguard = true
+tray_cpu = true
 tray_clock = true

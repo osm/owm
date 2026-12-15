@@ -170,6 +170,11 @@ config_option(
 		return parse_boolean(value, &c->tray_wireguard);
 	}
 
+	if (strcmp(key, "tray_cpu") == 0) {
+		*expected = "expected true or false";
+		return parse_boolean(value, &c->tray_cpu);
+	}
+
 	if (strcmp(key, "tray_clock") == 0) {
 		*expected = "expected true or false";
 		return parse_boolean(value, &c->tray_clock);
@@ -247,6 +252,7 @@ config_defaults(struct config *c)
 	c->taskbar_hide_single_desktop = 1;
 	c->titlebar_height = 20;
 	c->titlebar_stripes = 1;
+	c->tray_cpu = 1;
 	c->restore_session = 1;
 	c->focus_follows_mouse = 0;
 	c->tray_battery = c->tray_wireguard = c->tray_clock = 1;

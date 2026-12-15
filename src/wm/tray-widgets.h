@@ -23,11 +23,15 @@ struct tray_widget {
 
 	void		(*update)(struct tray_widget *, double);
 	const int	*enabled;
+	/* Custom widgets set their own width during update. */
+	void		(*draw)(int, int, int, int);
 };
 
 int	tray_icon_width(int);
 void	tray_icon_draw(int, int, int);
 void	tray_battery_update(struct tray_widget *, double);
+void	tray_cpu_update(struct tray_widget *, double);
+void	tray_cpu_draw(int, int, int, int);
 void	tray_clock_update(struct tray_widget *, double);
 
 void	tray_widgets_free(void);
