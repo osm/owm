@@ -11,10 +11,12 @@
 
 static struct ui_palette palette;
 static Pixmap wallpaper;
+static XGlyphInfo capitals;
 
-static size_t	fit_label(const char *, char *, int);
+static size_t	label_length(const char *);
+static size_t	fit_label(const char *, char[LABEL_SIZE], int, XGlyphInfo *);
 static void	draw_label(Window, int, int, int, int, const char *,
-	unsigned long, int);
+	unsigned long, XGlyphInfo *);
 
 void
 wm_draw_init(void)
@@ -26,14 +28,12 @@ wm_draw_init(void)
 	if (wm.font == NULL)
 		errx(1, "no usable font");
 
+	capitals = wm_measure_title("H");
 	ui_palette_load(
 		&palette, wm.display, wm.screen, wm.config.background_color);
 	wm.colors = palette.pixels;
 
 	height = wm.font->ascent + wm.font->descent;
-
-	if (wm.config.titlebar_height < height + 4)
-		wm.config.titlebar_height = height + 4;
 
 	if (wm.config.taskbar_height < height + 10)
 		wm.config.taskbar_height = height + 10;
@@ -110,22 +110,42 @@ wm_draw_box(Window w, int x, int y, int width, int height, int sunken)
 	wm_draw_surface(w, x, y, width, height, wm.colors[FACE], sunken);
 }
 
-/* The caller must provide at least LABEL_SIZE bytes. */
 static size_t
-fit_label(const char *text, char *buffer, int width)
+label_length(const char *text)
+{
+	size_t n;
+
+	n = strnlen(text, LABEL_SIZE - 4);
+
+	return utf8_floor(text, n);
+}
+
+XGlyphInfo
+wm_measure_title(const char *text)
+{
+	XGlyphInfo ink;
+
+	XftTextExtentsUtf8(wm.display, wm.font->handle, (const FcChar8 *)text,
+		(int)label_length(text), &ink);
+
+	return ink;
+}
+
+/* Use the title's original metrics unless we replace its tail with dots. */
+static size_t
+fit_label(const char *text, char buffer[LABEL_SIZE], int width, XGlyphInfo *ink)
 {
 	size_t n;
 	int dots, truncated;
 
-	n = strlen((text != NULL) ? text : "");
-
-	if (n > LABEL_SIZE - 4)
-		n = utf8_floor(text, LABEL_SIZE - 4);
-
-	memcpy(buffer, (text != NULL) ? text : "", n);
+	if (text == NULL)
+		text = "";
+	n = label_length(text);
+	memcpy(buffer, text, n);
 	buffer[n] = '\0';
 
-	truncated = font_width(wm.font, buffer, (int)n) > width;
+	truncated =
+		(ink ? ink->xOff : font_width(wm.font, buffer, (int)n)) > width;
 
 	if (truncated) {
 		size_t boundaries[LABEL_SIZE], count = 0;
@@ -158,6 +178,9 @@ fit_label(const char *text, char *buffer, int width)
 		n = boundaries[low];
 		memcpy(buffer + n, "...", 3);
 		n += 3;
+		if (ink)
+			XftTextExtentsUtf8(wm.display, wm.font->handle,
+				(const FcChar8 *)buffer, (int)n, ink);
 	}
 
 	buffer[n] = '\0';
@@ -167,7 +190,7 @@ fit_label(const char *text, char *buffer, int width)
 
 static void
 draw_label(Window w, int x, int y, int width, int height, const char *text,
-	unsigned long pixel, int center_capitals)
+	unsigned long pixel, XGlyphInfo *ink)
 {
 	size_t n;
 	XRectangle clip = {0};
@@ -182,20 +205,12 @@ draw_label(Window w, int x, int y, int width, int height, const char *text,
 	clip.width = (unsigned short)width;
 	clip.height = (unsigned short)height;
 
-	n = fit_label(text, buffer, width);
+	n = fit_label(text, buffer, width, ink);
 
 	baseline = y + (height - wm.font->ascent - wm.font->descent) / 2 +
 		wm.font->ascent;
 
-	if (center_capitals) {
-		XGlyphInfo capitals, ink;
-
-		XftTextExtentsUtf8(wm.display, wm.font->handle,
-			(const FcChar8 *)buffer, (int)n, &ink);
-
-		XftTextExtentsUtf8(wm.display, wm.font->handle,
-			(const FcChar8 *)"H", 1, &capitals);
-
+	if (ink) {
 		/*
 		 * Center the main letter body. Descenders should hang below the
 		 * baseline rather than lifting the whole title as its text
@@ -205,11 +220,11 @@ draw_label(Window w, int x, int y, int width, int height, const char *text,
 			baseline = y + (height - capitals.height + 1) / 2 +
 				capitals.y;
 
-		if (ink.height) {
+		if (ink->height) {
 			int highest, lowest;
 
-			lowest = y + height - 2 - ink.height + ink.y;
-			highest = y + 2 + ink.y;
+			lowest = y + height - 2 - ink->height + ink->y;
+			highest = y + 2 + ink->y;
 
 			if (baseline > lowest)
 				baseline = lowest;
@@ -225,12 +240,12 @@ void
 wm_draw_text(Window w, int x, int y, int width, int height, const char *text,
 	unsigned long pixel)
 {
-	draw_label(w, x, y, width, height, text, pixel, 0);
+	draw_label(w, x, y, width, height, text, pixel, NULL);
 }
 
 void
 wm_draw_title(Window window, int x, int y, int width, int height,
-	const char *text, unsigned long pixel)
+	const char *text, XGlyphInfo ink, unsigned long pixel)
 {
-	draw_label(window, x, y, width, height, text, pixel, 1);
+	draw_label(window, x, y, width, height, text, pixel, &ink);
 }

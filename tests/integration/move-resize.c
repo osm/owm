@@ -352,6 +352,7 @@ test_keyboard_move(void)
 		resize_step = setting ? 1 : 10;
 		write_config(
 			"restore_session = false\n"
+			"titlebar_style = \"classic\"\n"
 			"move_step = %d\nresize_step = %d\n"
 			"resize_step = 0\nmove_step = 101\n"
 			"focus_follows_mouse = perhaps\nunknown_option = true\n"

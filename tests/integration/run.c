@@ -15,6 +15,7 @@ test_run_dialog(void)
 	Window dialog;
 
 	CHECK(access(session_path, F_OK) < 0 && errno == ENOENT);
+	write_config("titlebar_style = \"classic\"\n");
 	start_wm();
 	shortcut(XK_p, Mod4Mask);
 	WAIT(find_instance("owm-run"));

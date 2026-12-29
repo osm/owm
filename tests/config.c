@@ -78,6 +78,8 @@ test_config_file(void)
 	assert(setenv("HOME", "/home/test", 1) == 0);
 	assert(config.taskbar_hide_empty_desktops);
 	assert(config.taskbar_hide_single_desktop);
+	assert(config.titlebar_style == TITLEBAR_TAB);
+	assert(config.titlebar_height == 16);
 	assert(config.desktops == 8);
 	assert(config.position_gap == 10);
 	owm_config_bindings_free(&config);
@@ -93,6 +95,8 @@ test_config_file(void)
 	"menu_item = \"Terminal | exec printf hello | cat\"\n"
 	"desktop_icon = \"terminal | Terminal | xterm | \"\n"
 	"font = \"fixed\"\n"
+	"titlebar_style = \"classic\"\n"
+	"titlebar_style = \"invalid\"\n"
 	"desktops = 3\n"
 	"position_gap = 0\n"
 	"position_gap = -1\n"
@@ -104,6 +108,7 @@ test_config_file(void)
 	assert(owm_config_load(&config));
 	assert(!strcmp(config.background_image, "/home/test/my wallpaper.png"));
 	assert(config.taskbar_height == TASKBAR_BASE_HEIGHT);
+	assert(config.titlebar_style == TITLEBAR_CLASSIC);
 	assert(config.desktops == 3 && !strcmp(config.font, "fixed"));
 	assert(config.position_gap == 0);
 	assert(!config.taskbar_hide_empty_desktops);

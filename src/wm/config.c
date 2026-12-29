@@ -38,14 +38,33 @@ config_option(
 		return parse_boolean(value, &c->taskbar_hide_single_desktop);
 	}
 
+	if (strcmp(key, "titlebar_style") == 0) {
+		char *style = NULL;
+
+		*expected = "expected \"tab\" or \"classic\"";
+		style = decode_string(value);
+		if (style == NULL)
+			return 0;
+		ok = 1;
+		if (!strcmp(style, "tab"))
+			c->titlebar_style = TITLEBAR_TAB;
+		else if (!strcmp(style, "classic"))
+			c->titlebar_style = TITLEBAR_CLASSIC;
+		else
+			ok = 0;
+		free(style);
+
+		return ok;
+	}
+
 	if (strcmp(key, "titlebar_stripes") == 0) {
 		*expected = "expected true or false";
 		return parse_boolean(value, &c->titlebar_stripes);
 	}
 
 	if (strcmp(key, "titlebar_height") == 0) {
-		*expected = "expected 18–40 pixels";
-		return parse_integer(value, 18, 40, &c->titlebar_height);
+		*expected = "expected 16–40 pixels";
+		return parse_integer(value, 16, 40, &c->titlebar_height);
 	}
 
 	if (strcmp(key, "desktops") == 0) {
@@ -255,7 +274,8 @@ config_defaults(struct config *c)
 	c->taskbar_height = TASKBAR_BASE_HEIGHT;
 	c->taskbar_hide_empty_desktops = 1;
 	c->taskbar_hide_single_desktop = 1;
-	c->titlebar_height = 20;
+	c->titlebar_style = TITLEBAR_TAB;
+	c->titlebar_height = 16;
 	c->titlebar_stripes = 1;
 	c->tray_cpu = c->tray_network = 1;
 	c->restore_session = 1;

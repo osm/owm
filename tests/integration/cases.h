@@ -22,6 +22,7 @@ void	test_transient_stacking(void);
 void	test_desktops_and_keys(void);
 void	test_shortcuts(void);
 void	test_titlebar_clicks(void);
+void	test_titlebar_tabs(void);
 void	test_configurable_menu(void);
 void	test_fonts(void);
 void	test_window_appearance(void);

@@ -7,6 +7,101 @@ static void	check_frame_bevel(Window);
 static void	check_title_baselines(Window);
 static void	check_scaled_task_icon(Window, int);
 
+void
+test_titlebar_tabs(void)
+{
+	XWindowAttributes bounds, client;
+	Window back, app, frame;
+	int right, top, x, y;
+	const char *long_title =
+		"A much longer title that needs to be clipped to the window";
+
+	start_wm();
+	back = make_window("back", "Behind the tab", 0);
+	XMapWindow(dpy, back);
+	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == back);
+	XMoveResizeWindow(dpy, back, 80, 80, 500, 354);
+	app = make_window("front", "Tab", 0);
+	XMapWindow(dpy, app);
+	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == app);
+	frame = parent_of(app);
+	XMoveWindow(dpy, app, 120, 140);
+	WAIT(attributes(frame).x == 120);
+	bounds = attributes(frame);
+	client = attributes(app);
+	CHECK(client.x == TAB_BORDER);
+	top = client.y - TAB_BORDER;
+	CHECK(top >= 16 &&
+		bounds.height == client.height + top + 2 * TAB_BORDER);
+	x = bounds.x;
+	y = bounds.y;
+	right = x + bounds.width - 1;
+	WAIT(image_pixel(root, x + 5, y + 2) == 0x526b78);
+	CHECK(image_pixel(root, 85, 82) == 0x606060);
+	CHECK(image_pixel(root, right - 5, y + top) == 0x77909b);
+	CHECK(image_pixel(root, right - 5, y + top + 1) == 0x526b78);
+	screenshot("titlebar-tabs");
+
+	/* The open space above the frame belongs to the window behind it. */
+	CHECK(image_pixel(root, right - 5, y + 2) == 0xeeeeee);
+	click(right - 5, y + 2);
+	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == back);
+	WAIT(image_pixel(root, 85, 82) == 0x526b78);
+	message(app, "_NET_ACTIVE_WINDOW", 1, CurrentTime, 0);
+	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == app);
+
+	XStoreName(dpy, app, long_title);
+	WAIT(image_pixel(root, right, y + 2) == 0x324b58);
+	XResizeWindow(dpy, app, 84, client.height);
+	WAIT(attributes(app).width == 84);
+	WAIT(image_pixel(root, x + 84 + 2 * TAB_BORDER - 1, y + 2) == 0x324b58);
+	XResizeWindow(dpy, app, client.width, client.height);
+	WAIT(image_pixel(root, right, y + 2) == 0x324b58);
+	XStoreName(dpy, app, "Tab");
+	WAIT(image_pixel(root, right, y + 2) == 0xeeeeee);
+
+	/* Fullscreen must discard the cutout and restore it on exit. */
+	message(app, "_NET_WM_STATE", 1, atom("_NET_WM_STATE_FULLSCREEN"), 0);
+	check_fullscreen(app);
+	WAIT(image_pixel(root, 1278, 2) == 0xeeeeee);
+	message(app, "_NET_WM_STATE", 0, atom("_NET_WM_STATE_FULLSCREEN"), 0);
+	WAIT(!state(app, "_NET_WM_STATE_FULLSCREEN"));
+	CHECK(image_pixel(root, right, y + 2) == 0xeeeeee);
+
+	/* A shorter title must leave a handle on a partially visible window. */
+	XStoreName(dpy, app, long_title);
+	XMoveWindow(dpy, app, -140, y);
+	WAIT(attributes(frame).x == -140);
+	XStoreName(dpy, app, "Tab");
+	WAIT(image_pixel(root, 0, y + 2) == 0x77909b);
+	drag(10, y + 2, x + 140, 0);
+	CHECK(attributes(frame).x == x);
+	WAIT(image_pixel(root, x + 5, y + 2) == 0x526b78);
+
+	/* Drag anywhere on the tab. The resize edge starts below it. */
+	drag(x + 10, y + 2, 20, 10);
+	x += 20;
+	y += 10;
+	CHECK(attributes(frame).x == x && attributes(frame).y == y);
+	CHECK(!named_popup("owm window menu"));
+	drag(x + bounds.width / 2, y + top + 1, 0, -10);
+	CHECK(attributes(frame).y == y - 10);
+	CHECK(attributes(app).height == client.height + 10);
+	right_click(x + 5, y - 10 + 1);
+	WAIT(named_popup("owm window menu"));
+	shortcut(XK_Escape, 0);
+	WAIT(!named_popup("owm window menu"));
+	shortcut(XK_w, Mod4Mask);
+	WAIT(named_popup("owm window menu"));
+	shortcut(XK_End, 0);
+	shortcut(XK_Return, 0);
+	CHECK(received_protocol(app, "WM_DELETE_WINDOW"));
+	XDestroyWindow(dpy, app);
+	XDestroyWindow(dpy, back);
+	WAIT(count_clients() == 0);
+	stop_wm();
+}
+
 static void
 check_frame_bevel(Window app)
 {
@@ -231,6 +326,7 @@ test_fonts(void)
 
 		write_config(
 			"restore_session = false\n"
+			"titlebar_style = \"classic\"\n"
 			"font = \"Liberation Mono:size=%d\"\n"
 			"taskbar_height = %d\n"
 			"taskbar_hide_empty_desktops = false\ndesktops = 4\n",
@@ -311,6 +407,7 @@ test_window_appearance(void)
 
 		write_config(
 			"restore_session = false\n"
+			"titlebar_style = \"classic\"\n"
 			"font = \"Liberation Mono:size=%d\"\n"
 			"titlebar_height = 24\ntaskbar_height = 34\n"
 			"desktop_icon = \"terminal | Terminal | true | "

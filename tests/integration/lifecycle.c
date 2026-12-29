@@ -44,6 +44,7 @@ test_lifecycle(void)
 
 	XMapWindow(dpy, existing);
 	XSync(dpy, False);
+	write_config("titlebar_style = \"classic\"\n");
 	start_wm();
 	WAIT(count_clients() == 1);
 	CHECK(parent_of(existing) != root);

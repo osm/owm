@@ -2,7 +2,9 @@
 background_color = "#3e515b"
 # background_image = "~/.config/owm/wallpaper.png"
 font = "Liberation Mono:size=10"
-titlebar_height = 24
+# Use "classic" for full-width bars with buttons and optional stripes.
+titlebar_style = "tab"
+titlebar_height = 16
 titlebar_stripes = true
 taskbar_height = 34
 taskbar_hide_empty_desktops = true

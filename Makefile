@@ -33,6 +33,8 @@ build/wm/default-bindings.h: config scripts/default-bindings.awk
 build/wm/config-entries.o: build/wm/default-bindings.h
 build/wm/config-entries.o: CPPFLAGS += -Ibuild/wm
 
+build/wm/window-frame.o: CPPFLAGS += $(shell pkg-config --cflags xext)
+owm: LDLIBS += $(shell pkg-config --libs xext)
 owm: $(WM_OBJ)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS) $(IMAGE_LIBS)
 

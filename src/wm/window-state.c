@@ -190,8 +190,8 @@ window_client_configure(struct client *c, struct geometry g, int constrain)
 	 */
 	window_client_send_configure_notify(c);
 
-	if (resized || redecorated)
-		window_frame_draw(c);
+	if (resized || redecorated || moved)
+		window_frame_update(c, resized || redecorated);
 	c->applied = g;
 	c->applied_decoration = decoration;
 	c->configured = 1;

@@ -21,6 +21,7 @@ static const struct {
 	{"desktops-and-keys", test_desktops_and_keys},
 	{"shortcuts", test_shortcuts},
 	{"titlebar-clicks", test_titlebar_clicks},
+	{"titlebar-tabs", test_titlebar_tabs},
 	{"configurable-menu", test_configurable_menu},
 	{"fonts", test_fonts},
 	{"window-appearance", test_window_appearance},

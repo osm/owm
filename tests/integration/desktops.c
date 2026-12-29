@@ -64,7 +64,7 @@ test_desktops_and_keys(void)
 	CHECK(attributes(parent_of(dialog)).map_state == IsUnmapped);
 	shortcut(XK_4, Mod4Mask);
 	WAIT(attributes(parent_of(dialog)).map_state == IsViewable);
-	caption(dialog, CAPTION_MINIMIZE);
+	shortcut(XK_m, Mod4Mask);
 	WAIT(state(b, "_NET_WM_STATE_HIDDEN"));
 	shortcut(XK_1, Mod4Mask);
 	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == a);
@@ -485,7 +485,7 @@ test_desktop_submenu(void)
 			XFlush(dpy);
 			WAIT(attributes(parent_of(app)).x ==
 				(side ? 950 : 100));
-			caption(app, CAPTION_MENU);
+			shortcut(XK_w, Mod4Mask);
 			WAIT(named_popup("owm window menu"));
 			menu = attributes(named_popup("owm window menu"));
 			row = (menu.height - 13) / 4;

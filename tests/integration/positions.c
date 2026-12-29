@@ -35,8 +35,9 @@ test_center_window(void)
 				shortcut(XK_m, Mod4Mask | ShiftMask);
 				WAIT(state(
 					app, "_NET_WM_STATE_MAXIMIZED_VERT"));
-			}
-			caption(app, CAPTION_MENU);
+				shortcut(XK_w, Mod4Mask);
+			} else
+				right_click(original.x + 10, original.y + 8);
 			WAIT(named_popup("owm window menu"));
 			if (pass) {
 				shortcut(XK_Home, 0);

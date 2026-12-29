@@ -25,23 +25,20 @@ void
 window_client_refresh_title(struct client *c)
 {
 	unsigned long n;
-	char *legacy = NULL;
-	unsigned char *name = NULL;
+	char *name = NULL;
+	const char *title = NULL;
 
-	name = wm_property_get(
+	name = (char *)wm_property_get(
 		c->window, wm.atoms[A_NAME], wm.atoms[A_UTF8], 8, &n);
-
-	if (name != NULL) {
-		replace(&c->title, (char *)name);
-		XFree(name);
-		return;
+	if (name == NULL)
+		XFetchName(wm.display, c->window, &name);
+	title = name != NULL ? name : "Untitled";
+	if (c->title == NULL || strcmp(c->title, title)) {
+		replace(&c->title, title);
+		c->title_ink = wm_measure_title(title);
 	}
-
-	XFetchName(wm.display, c->window, &legacy);
-	replace(&c->title, (legacy != NULL) ? legacy : "Untitled");
-
-	if (legacy != NULL)
-		XFree(legacy);
+	if (name != NULL)
+		XFree(name);
 }
 
 static void

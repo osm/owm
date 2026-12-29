@@ -20,9 +20,10 @@
 
 #include "../../src/shared/string-util.h"
 
-/* Expected default dimensions, in pixels. */
+/* Expected dimensions, in pixels. */
 enum {
-	FRAME_BORDER = 6,
+	TAB_BORDER = 3,
+	FRAME_BORDER = 6, /* Classic titlebar. */
 	PAGER_CELL_WIDTH = 29
 };
 

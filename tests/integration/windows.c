@@ -73,10 +73,11 @@ test_maximize_transitions(void)
 	CHECK(attributes(parent_of(app)).width == maximized.width &&
 		attributes(parent_of(app)).height == maximized.height);
 	/* Titlebar dragging must still restore and move a maximized window. */
-	drag(maximized.width / 2, 14, 100, 100);
+	drag(60, 8, 100, 100);
 	CHECK(!state(app, "_NET_WM_STATE_MAXIMIZED_HORZ") &&
 		!state(app, "_NET_WM_STATE_MAXIMIZED_VERT"));
 	CHECK(attributes(app).width == 500 && attributes(app).height == 354);
+	CHECK(attributes(parent_of(app)).x == 100);
 	XDestroyWindow(dpy, app);
 	XFlush(dpy);
 	WAIT(count_clients() == 0);
@@ -189,7 +190,7 @@ test_fullscreen(void)
 		attributes(a).height == original.height);
 	CHECK(attributes(parent_of(a)).x == original_frame.x &&
 		attributes(parent_of(a)).y == original_frame.y);
-	CHECK(value(a, "_NET_FRAME_EXTENTS", XA_CARDINAL) == FRAME_BORDER);
+	CHECK(value(a, "_NET_FRAME_EXTENTS", XA_CARDINAL) == TAB_BORDER);
 	shortcut(XK_F11, ControlMask);
 	check_fullscreen(a);
 	shortcut(XK_F11, ControlMask);
@@ -277,10 +278,10 @@ test_protocol_properties(void)
 	start_wm();
 	app = make_window("protocol", "Protocol property ownership", 0);
 	message(app, "_NET_REQUEST_FRAME_EXTENTS", 0, 0, 0);
-	WAIT(value(app, "_NET_FRAME_EXTENTS", XA_CARDINAL) == FRAME_BORDER);
+	WAIT(value(app, "_NET_FRAME_EXTENTS", XA_CARDINAL) == TAB_BORDER);
 	extents = property(app, "_NET_FRAME_EXTENTS", XA_CARDINAL, &n);
-	CHECK(n == 4 && extents[1] == FRAME_BORDER &&
-		extents[2] > FRAME_BORDER && extents[3] == FRAME_BORDER);
+	CHECK(n == 4 && extents[1] == TAB_BORDER && extents[2] > TAB_BORDER &&
+		extents[3] == TAB_BORDER);
 	XFree(extents);
 
 	states[0] = atom("_NET_WM_STATE_DEMANDS_ATTENTION");
@@ -308,7 +309,7 @@ test_protocol_properties(void)
 		!state(app, "_NET_WM_STATE_SKIP_TASKBAR"));
 	CHECK(state(app, "_NET_WM_STATE_MAXIMIZED_HORZ") &&
 		state(app, "_NET_WM_STATE_DEMANDS_ATTENTION"));
-	CHECK(value(app, "_NET_FRAME_EXTENTS", XA_CARDINAL) == FRAME_BORDER);
+	CHECK(value(app, "_NET_FRAME_EXTENTS", XA_CARDINAL) == TAB_BORDER);
 	XDestroyWindow(dpy, app);
 	XFlush(dpy);
 	WAIT(count_clients() == 0);

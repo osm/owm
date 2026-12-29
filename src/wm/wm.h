@@ -21,7 +21,7 @@
 #include "window-focus.h"
 #include "window-state.h"
 
-#define BORDER 6
+#define BORDER (wm.config.titlebar_style == TITLEBAR_TAB ? 3 : 6)
 
 enum {
 	TASKBAR_ICON_SIZE = 16
@@ -35,6 +35,9 @@ struct client {
 	Window		frame;
 	Window		transient;
 	Cursor		frame_cursor;
+	/* Last bounding shape sent to X11, tab followed by frame body. */
+	XRectangle	frame_shape[2];
+	XGlyphInfo	title_ink;
 	Pixmap		taskbar_icon;
 	Pixmap		taskbar_icon_active;
 	unsigned int	taskbar_icon_width;
@@ -183,19 +186,24 @@ int	desktop_icons_event(XEvent *);
 void	wm_draw_init(void);
 void	wm_draw_background(void);
 /* Borrowed until the next background update or drawing teardown. */
-Pixmap	wm_draw_wallpaper(void);
-void	wm_draw_free(void);
-void	wm_draw_destroy_window(Window);
-void	wm_draw_box(Window, int, int, int, int, int);
-void	wm_draw_surface(Window, int, int, int, int, unsigned long, int);
-void	wm_draw_text(Window, int, int, int, int, const char *, unsigned long);
-void	wm_draw_title(Window, int, int, int, int, const char *, unsigned long);
+Pixmap		wm_draw_wallpaper(void);
+void		wm_draw_free(void);
+void		wm_draw_destroy_window(Window);
+void		wm_draw_box(Window, int, int, int, int, int);
+void		wm_draw_surface(Window, int, int, int, int, unsigned long, int);
+void		wm_draw_text(Window, int, int, int, int, const char *,
+	unsigned long);
+XGlyphInfo	wm_measure_title(const char *);
+void		wm_draw_title(Window, int, int, int, int, const char *,
+	XGlyphInfo, unsigned long);
 
 int	window_frame_width(const struct client *);
 int	window_frame_height(const struct client *);
 int	window_frame_top(void);
 void	window_frame_init(void);
 void	window_frame_free(void);
+/* Moving alone needs repainting only if the tab shifts on the frame. */
+void	window_frame_update(struct client *, int redraw);
 void	window_frame_draw(struct client *);
 void	window_frame_press(struct client *, XButtonEvent *);
 void	window_frame_motion(XMotionEvent *);

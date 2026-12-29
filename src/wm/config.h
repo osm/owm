@@ -11,6 +11,11 @@ enum {
 	TASKBAR_BASE_HEIGHT = 28
 };
 
+enum titlebar_style {
+	TITLEBAR_TAB,
+	TITLEBAR_CLASSIC
+};
+
 struct binding {
 	KeySym		symbol;
 	unsigned int	modifiers;
@@ -37,6 +42,7 @@ struct config {
 	int			taskbar_height;
 	int			taskbar_hide_empty_desktops;
 	int			taskbar_hide_single_desktop;
+	enum titlebar_style	titlebar_style;
 	int			titlebar_height;
 	int			titlebar_stripes;
 	int			desktops;

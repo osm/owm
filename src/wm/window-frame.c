@@ -1,4 +1,6 @@
 #include <X11/cursorfont.h>
+#include <X11/extensions/shape.h>
+#include <err.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -45,12 +47,17 @@ static int last_click_x, last_click_y;
 
 static void	color(unsigned long);
 static void	line(Window, int, int, int, int);
+static int	title_y(void);
+static int	titlebar_width(const struct client *);
+static int	shape_frame(struct client *);
+static void	bevel(Window, int, int, int, int, int, int);
+static void	draw_tab(struct client *);
 static int	caption_width(void);
 static int	caption_height(void);
-static int	caption_y(void);
 static int	caption_x(struct client *, int);
 static void	caption_glyph(struct client *, int, int, int, int);
 static int	first_caption(const struct client *);
+static void	draw_classic(struct client *);
 static int	caption_at(struct client *, int, int);
 static int	edge_at(struct client *, int, int);
 static void	activate_caption(struct client *, int, Time);
@@ -88,6 +95,19 @@ line(Window w, int x1, int y1, int x2, int y2)
 void
 window_frame_init(void)
 {
+	int error, event, height;
+
+	if (wm.config.titlebar_style == TITLEBAR_TAB &&
+		!XShapeQueryExtension(wm.display, &event, &error)) {
+		warnx("X Shape unavailable, using classic titlebars");
+		wm.config.titlebar_style = TITLEBAR_CLASSIC;
+	}
+	height = wm.font->ascent + wm.font->descent;
+	if (wm.config.titlebar_style == TITLEBAR_CLASSIC)
+		height += 4;
+	if (wm.config.titlebar_height < height)
+		wm.config.titlebar_height = height;
+
 	wm.normal_cursor = XCreateFontCursor(wm.display, XC_left_ptr);
 	move_cursor = XCreateFontCursor(wm.display, XC_fleur);
 	resize_cursor[EDGE_LEFT] = XCreateFontCursor(wm.display, XC_left_side);
@@ -128,6 +148,111 @@ window_frame_free(void)
 }
 
 static int
+title_y(void)
+{
+	return wm.config.titlebar_style == TITLEBAR_TAB ? 0 : BORDER;
+}
+
+static int
+titlebar_width(const struct client *c)
+{
+	return wm.config.titlebar_style == TITLEBAR_TAB
+		? c->frame_shape[0].width
+		: window_frame_width(c);
+}
+
+void
+window_frame_update(struct client *c, int redraw)
+{
+	if (wm.config.titlebar_style == TITLEBAR_TAB && shape_frame(c))
+		redraw = 1;
+	if (redraw)
+		window_frame_draw(c);
+}
+
+/* The bounding shape clips both painting and pointer input above the client. */
+static int
+shape_frame(struct client *c)
+{
+	XRectangle rects[2] = {{0}};
+	int height, right, tab, width;
+
+	if (c->fullscreen) {
+		if (!c->frame_shape[0].width)
+			return 0;
+		XShapeCombineMask(wm.display, c->frame, ShapeBounding, 0, 0,
+			None, ShapeSet);
+		memset(c->frame_shape, 0, sizeof(c->frame_shape));
+		return 1;
+	}
+
+	height = wm.config.titlebar_height;
+	width = window_frame_width(c);
+	tab = c->title_ink.xOff + 2 * (height + 5);
+	if (tab < 4 * height)
+		tab = 4 * height;
+	rects[0].width = tab < width ? tab : width;
+	rects[0].height = height;
+	/* Keep the handle visible when the frame crosses the left edge. */
+	if (c->g.x < 0) {
+		right = width - rects[0].width;
+		rects[0].x = -c->g.x < right ? -c->g.x : right;
+	}
+	rects[1].y = height;
+	rects[1].width = width;
+	rects[1].height = window_frame_height(c) - height;
+	if (!memcmp(rects, c->frame_shape, sizeof(rects)))
+		return 0;
+	memcpy(c->frame_shape, rects, sizeof(rects));
+	XShapeCombineRectangles(wm.display, c->frame, ShapeBounding, 0, 0,
+		rects, 2, ShapeSet, YXBanded);
+
+	return 1;
+}
+
+static void
+bevel(Window window, int x, int y, int w, int h, int light, int shadow)
+{
+	color(wm.colors[light]);
+	line(window, x, y, x + w - 2, y);
+	line(window, x, y, x, y + h - 1);
+	color(wm.colors[shadow]);
+	line(window, x + 1, y + h - 1, x + w - 1, y + h - 1);
+	line(window, x + w - 1, y, x + w - 1, y + h - 1);
+}
+
+static void
+draw_tab(struct client *c)
+{
+	int active, h, light, shadow, title, w, x;
+	XRectangle tab = c->frame_shape[0];
+
+	active = c == wm.focused;
+	title = tab.height;
+	w = window_frame_width(c);
+	h = window_frame_height(c) - title;
+	light = active ? STRIPE : FRAME_INACTIVE_LIGHT;
+	shadow = active ? ACTIVE_SHADOW : TAB_INACTIVE_SHADOW;
+
+	/* A raised outer edge and a recessed edge against the client. */
+	bevel(c->frame, 0, title, w, h, light, shadow);
+	color(wm.colors[active ? ACTIVE : FRAME_INACTIVE]);
+	XDrawRectangle(wm.display, c->frame, wm.gc, 1, title + 1, w - 3, h - 3);
+	bevel(c->frame, 2, title + 2, w - 4, h - 4, shadow, light);
+
+	color(wm.colors[active ? ACTIVE : TAB_INACTIVE]);
+	XFillRectangle(wm.display, c->frame, wm.gc, tab.x, 0, tab.width, title);
+	bevel(c->frame, tab.x, 0, tab.width, title,
+		active ? STRIPE : TAB_INACTIVE_LIGHT, shadow);
+	x = (tab.width - c->title_ink.xOff) / 2;
+	if (x < 4)
+		x = 4;
+	wm_draw_title(c->frame, tab.x + x, 0, tab.width - 2 * x, title,
+		c->title, c->title_ink,
+		wm.colors[active ? WHITE : TAB_INACTIVE_TEXT]);
+}
+
+static int
 caption_width(void)
 {
 	return wm.config.titlebar_height;
@@ -137,12 +262,6 @@ static int
 caption_height(void)
 {
 	return wm.config.titlebar_height;
-}
-
-static int
-caption_y(void)
-{
-	return BORDER;
 }
 
 static int
@@ -215,13 +334,22 @@ first_caption(const struct client *c)
 void
 window_frame_draw(struct client *c)
 {
+	if (c->frame == None || c->fullscreen)
+		return;
+
+	if (wm.config.titlebar_style == TITLEBAR_TAB)
+		draw_tab(c);
+	else
+		draw_classic(c);
+}
+
+static void
+draw_classic(struct client *c)
+{
 	int available, cap, first, h, i, left, right, text_width, text_x, title,
 		w;
 	int corners[2] = {0};
 	int joints[2] = {0};
-
-	if (c->frame == 0 || c->fullscreen)
-		return;
 
 	w = window_frame_width(c);
 	h = window_frame_height(c);
@@ -245,7 +373,7 @@ window_frame_draw(struct client *c)
 		wm.colors[c == wm.focused ? ACTIVE : FACE], 0);
 
 	available = right - left - 8;
-	text_width = font_width(wm.font, c->title, (int)strlen(c->title));
+	text_width = c->title_ink.xOff;
 	text_x = left + 4;
 
 	if (text_width < available)
@@ -263,7 +391,8 @@ window_frame_draw(struct client *c)
 		}
 	}
 	wm_draw_title(c->frame, text_x, BORDER, right - text_x - 4, title,
-		c->title, wm.colors[c == wm.focused ? WHITE : BLACK]);
+		c->title, c->title_ink,
+		wm.colors[c == wm.focused ? WHITE : BLACK]);
 
 	/*
 	 * Continue the adjoining buttons' bevels through the frame.
@@ -307,7 +436,7 @@ window_frame_draw(struct client *c)
 		int pressed, x, y;
 
 		x = caption_x(c, cap);
-		y = caption_y();
+		y = title_y();
 		pressed = drag.client == c && drag.mode == DRAG_CAPTION &&
 			drag.caption == cap && drag.inside;
 
@@ -326,7 +455,8 @@ caption_at(struct client *c, int x, int y)
 {
 	int cap;
 
-	if (y < caption_y() || y >= caption_y() + caption_height())
+	if (wm.config.titlebar_style == TITLEBAR_TAB || y < title_y() ||
+		y >= title_y() + caption_height())
 		return CAP_NONE;
 
 	for (cap = first_caption(c); cap <= CAP_MENU; cap++)
@@ -344,6 +474,11 @@ edge_at(struct client *c, int x, int y)
 
 	w = window_frame_width(c);
 	h = window_frame_height(c);
+
+	if (wm.config.titlebar_style == TITLEBAR_TAB) {
+		y -= wm.config.titlebar_height;
+		h -= wm.config.titlebar_height;
+	}
 
 	if (x < 0 || y < 0 || x >= w || y >= h)
 		return 0;
@@ -406,9 +541,18 @@ void
 window_frame_press(struct client *c, XButtonEvent *e)
 {
 	Cursor cursor;
-	int caption, double_click, edges, mode;
+	int caption, double_click, edges, mode, on_title;
 
-	if (c->fullscreen || e->button != Button1 || drag.mode)
+	if (c->fullscreen || drag.mode)
+		return;
+
+	on_title = e->y >= title_y() &&
+		e->y < title_y() + wm.config.titlebar_height;
+	if (e->button == Button3 && on_title) {
+		owm_menu_open_window(c, e->x_root, e->y_root, e->time, 0);
+		return;
+	}
+	if (e->button != Button1)
 		return;
 
 	edges = edge_at(c, e->x, e->y);
@@ -419,7 +563,7 @@ window_frame_press(struct client *c, XButtonEvent *e)
 		mode = DRAG_RESIZE;
 	else if (caption)
 		mode = DRAG_CAPTION;
-	else if (e->y < window_frame_top())
+	else if (on_title)
 		mode = DRAG_MOVE;
 
 	double_click = mode == DRAG_MOVE && last_click_window == c->window &&
@@ -527,14 +671,14 @@ window_frame_motion(XMotionEvent *e)
 			return;
 
 		fraction =
-			(double)(drag.start_x - c->g.x) / window_frame_width(c);
+			(double)(drag.start_x - c->g.x - c->frame_shape[0].x) /
+			titlebar_width(c);
 
 		window_client_maximize(c, 0, 0);
 		drag.start = c->g;
-		drag.start.x =
-			e->x_root - (int)(fraction * window_frame_width(c));
+		drag.start.x = e->x_root - (int)(fraction * titlebar_width(c));
 		drag.start.y =
-			e->y_root - BORDER - wm.config.titlebar_height / 2;
+			e->y_root - title_y() - wm.config.titlebar_height / 2;
 		drag.start_x = e->x_root;
 		drag.start_y = e->y_root;
 		dx = dy = 0;

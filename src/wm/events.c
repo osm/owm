@@ -13,7 +13,7 @@ property_changed(struct client *c, Atom property)
 {
 	if (property == XA_WM_NAME || property == wm.atoms[A_NAME]) {
 		window_client_refresh_title(c);
-		window_frame_draw(c);
+		window_frame_update(c, 1);
 		taskbar_draw_client(c);
 		return;
 	}
@@ -76,13 +76,6 @@ button_pressed(struct client *c, XButtonEvent *event)
 
 	if (event->window == c->window) {
 		XAllowEvents(wm.display, ReplayPointer, event->time);
-		return;
-	}
-
-	if (event->button == Button3 && event->y >= BORDER &&
-		event->y < window_frame_top()) {
-		owm_menu_open_window(
-			c, event->x_root, event->y_root, event->time, 0);
 		return;
 	}
 

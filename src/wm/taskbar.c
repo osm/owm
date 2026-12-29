@@ -198,6 +198,7 @@ static void
 draw_item(int x, int width, const char *label, int highlight, int dim,
 	struct client *client)
 {
+	XGlyphInfo ink;
 	int available, color, height, icon, inset, text_width, text_x;
 
 	height = wm.config.taskbar_height - 7;
@@ -232,7 +233,8 @@ draw_item(int x, int width, const char *label, int highlight, int dim,
 				(wm.config.taskbar_height - icon) / 2, 0);
 		return;
 	}
-	text_width = font_width(wm.font, label, (int)strlen(label));
+	ink = client ? client->title_ink : wm_measure_title(label);
+	text_width = ink.xOff;
 	if (text_width > available)
 		text_width = available;
 	text_x = x + (width - inset - text_width) / 2 + inset;
@@ -241,7 +243,7 @@ draw_item(int x, int width, const char *label, int highlight, int dim,
 			(wm.config.taskbar_height - icon) / 2, 0);
 
 	color = dim && !highlight ? SHADOW : BLACK;
-	wm_draw_title(wm.taskbar, text_x, 4, text_width, height, label,
+	wm_draw_title(wm.taskbar, text_x, 4, text_width, height, label, ink,
 		wm.colors[color]);
 }
 
