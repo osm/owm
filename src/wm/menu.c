@@ -40,6 +40,7 @@ static struct menu main_menu, desktop_menu;
 static struct menu size_menu, position_menu, neighbor_menu;
 static struct menu *leaf;
 static Window target;
+static int pager_desktop;
 /* Borrowed clients while the neighbor list is open. See owm_menu_forget. */
 static struct client **neighbors;
 static struct menu_item window_items[] = {{"Size", "size"},
@@ -70,6 +71,7 @@ static const struct menu_item saved_position_items[] = {{"", ""},
 
 static const struct menu_item	*action_item(struct menu *, int);
 
+static int		 is_pager_menu(const struct menu *);
 static const char	*item_label(struct menu *, int);
 static struct menu	*submenu(struct menu *, int);
 static struct client	*next_neighbor(struct client *);
@@ -89,7 +91,7 @@ static void		 prepare_neighbors(void);
 static void		 show_submenu(struct menu *, struct menu *,
 	const char *);
 static void		 open_submenu(struct menu *, int);
-static void		 open_popup(int, int, Time);
+static void		 open_popup(int, int, Time, const char *);
 static void		 activate(struct menu *, int, Time);
 static int		 contains(struct menu *, int, int);
 static struct menu	*menu_at(int, int);
@@ -113,9 +115,18 @@ action_item(struct menu *m, int index)
 	return m->items != NULL ? &m->items[index] : NULL;
 }
 
+static int
+is_pager_menu(const struct menu *m)
+{
+	/* Pager rows come from the layout presets instead of action strings. */
+	return m == &main_menu && m->items == NULL;
+}
+
 static const char *
 item_label(struct menu *m, int index)
 {
+	if (is_pager_menu(m))
+		return window_layout_label(index);
 	if (m == &size_menu &&
 		strcmp(m->items[index].action, "window_maximize") == 0) {
 		const struct client *c = window_client_find(target);
@@ -174,6 +185,8 @@ enabled(struct menu *m, int index)
 {
 	struct client *c = NULL;
 
+	if (is_pager_menu(m))
+		return window_layout_available(pager_desktop, index);
 	c = target ? window_client_find(target) : NULL;
 	if (m == &neighbor_menu) {
 		struct geometry g;
@@ -299,12 +312,13 @@ draw(struct menu *m)
 	wm_draw_box(m->window, 0, 0, m->width, m->height, 0);
 
 	if (m == &main_menu && target == 0) {
+		const char *title = is_pager_menu(m) ? "Window layouts" : "owm";
 		int title_width;
 
-		title_width = font_width(wm.font, "owm", 3);
+		title_width = font_width(wm.font, title, (int)strlen(title));
 
 		wm_draw_text(m->window, (m->width - title_width) / 2, PADDING,
-			title_width, ROW_HEIGHT, "owm", wm.colors[BLACK]);
+			title_width, ROW_HEIGHT, title, wm.colors[BLACK]);
 		draw_separator(m, PADDING + ROW_HEIGHT + 3);
 	}
 
@@ -423,7 +437,7 @@ prepare(struct menu *m)
 	m->first = 0;
 	m->selected = m->pressed = m->failed = -1;
 	m->height = 2 * PADDING + title_height(m);
-	m->width = m == &main_menu || m == &position_menu
+	m->width = (m == &main_menu && m->items != NULL) || m == &position_menu
 		? font_width(wm.font, "Action failed; try again", 23) +
 			(m == &position_menu ? 40 : 28)
 		: 0;
@@ -572,7 +586,7 @@ open_submenu(struct menu *parent, int keyboard)
 }
 
 static void
-open_popup(int x, int y, Time time)
+open_popup(int x, int y, Time time, const char *name)
 {
 	int actionable, i;
 
@@ -588,7 +602,7 @@ open_popup(int x, int y, Time time)
 		return;
 
 	prepare(&main_menu);
-	show(&main_menu, x, y, target ? "owm window menu" : "owm desktop menu");
+	show(&main_menu, x, y, name);
 	if (XGrabPointer(wm.display, main_menu.window, False,
 		ButtonPressMask | ButtonReleaseMask | PointerMotionMask,
 		GrabModeAsync, GrabModeAsync, None, wm.normal_cursor,
@@ -612,7 +626,18 @@ owm_menu_open(int x, int y, Time time)
 	target = None;
 	main_menu.items = wm.config.menu;
 	main_menu.count = wm.config.menu_count;
-	open_popup(x, y, time);
+	open_popup(x, y, time, "owm desktop menu");
+}
+
+void
+owm_menu_open_pager(int desktop, int x, Time time)
+{
+	owm_menu_close();
+	target = None;
+	pager_desktop = desktop;
+	main_menu.items = NULL;
+	main_menu.count = window_layout_count();
+	open_popup(x, desktop_work_height(), time, "owm pager menu");
 }
 
 void
@@ -627,7 +652,7 @@ owm_menu_open_window(struct client *c, int x, int y, Time time, int keyboard)
 	target = c->window;
 	main_menu.items = window_items;
 	main_menu.count = sizeof(window_items) / sizeof(*window_items);
-	open_popup(x, y, time);
+	open_popup(x, y, time, "owm window menu");
 	if (leaf == NULL || !keyboard)
 		return;
 
@@ -666,6 +691,11 @@ activate(struct menu *m, int index, Time time)
 		return;
 	}
 
+	if (is_pager_menu(m)) {
+		owm_menu_close();
+		window_layout_apply(pager_desktop, index);
+		return;
+	}
 	item = action_item(m, index);
 	if (item == NULL) {
 		struct client *c = window_client_find(target);

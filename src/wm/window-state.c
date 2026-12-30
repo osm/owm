@@ -438,12 +438,24 @@ window_client_position(struct client *c, enum window_position_mode position,
 {
 	struct geometry g;
 
-	if (!window_client_position_geometry(c, position, other, &g))
-		return;
+	if (window_client_position_geometry(c, position, other, &g))
+		window_client_place(c, g);
+}
+
+void
+window_client_place(struct client *c, struct geometry g)
+{
+	int maximized;
+
 	window_frame_cancel_drag(c);
-	if (c->max_h || c->max_v)
-		window_client_maximize(c, 0, 0);
+	/* Avoid an intermediate terminal resize to the old restore size. */
+	maximized = c->max_h || c->max_v;
+	c->max_h = c->max_v = 0;
 	window_client_configure(c, g, 0);
+	if (maximized) {
+		window_client_publish_state(c);
+		taskbar_draw();
+	}
 }
 
 void

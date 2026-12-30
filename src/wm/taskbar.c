@@ -500,7 +500,7 @@ taskbar_press(XButtonEvent *e)
 
 	if (l.desktop_count && e->x >= pager_start() &&
 		e->x < pager_start() + l.desktop_count * pager_cell) {
-		int desktop;
+		int desktop, index;
 
 		if (e->button == Button4 || e->button == Button5) {
 			desktop_switch(desktop_offset(wm.current_desktop,
@@ -509,15 +509,18 @@ taskbar_press(XButtonEvent *e)
 			return;
 		}
 
-		if (e->button != Button1 || e->y < 4 ||
-			e->y >= wm.config.taskbar_height - 3)
+		if (e->y < 4 || e->y >= wm.config.taskbar_height - 3)
 			return;
 
-		desktop = l.desktops[(e->x - pager_start()) / pager_cell];
+		index = (e->x - pager_start()) / pager_cell;
+		desktop = l.desktops[index];
 
-		if (e->state & ShiftMask)
+		if (e->button == Button3)
+			owm_menu_open_pager(desktop,
+				pager_start() + index * pager_cell, e->time);
+		else if (e->button == Button1 && (e->state & ShiftMask))
 			desktop_send(wm.focused, desktop, e->time);
-		else
+		else if (e->button == Button1)
 			desktop_switch(desktop, e->time);
 
 		return;

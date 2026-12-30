@@ -104,6 +104,17 @@ attributes(Window window)
 	return a;
 }
 
+XSizeHints
+size_hints(Window window)
+{
+	XSizeHints hints = {0};
+	long supplied;
+
+	CHECK(XGetWMNormalHints(dpy, window, &hints, &supplied));
+
+	return hints;
+}
+
 void
 message(Window window, const char *name, long a, long b, long c)
 {

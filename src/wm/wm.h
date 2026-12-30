@@ -145,6 +145,11 @@ int	window_placement_eligible(const struct client *);
 int	window_placement_get(const struct client *, int *, int *);
 int	window_placement_save(const struct client *, int);
 
+int		 window_layout_count(void);
+const char	*window_layout_label(int);
+int		 window_layout_available(int desktop, int index);
+void		 window_layout_apply(int desktop, int index);
+
 int			 desktop_work_height(void);
 void			 desktop_update_workarea(void);
 const struct client	*desktop_owner(const struct client *);
@@ -171,6 +176,7 @@ void	owm_shortcuts_grab(void);
 void	owm_shortcuts_press(XKeyEvent *);
 
 void	owm_menu_open(int, int, Time);
+void	owm_menu_open_pager(int, int, Time);
 void	owm_menu_open_window(struct client *, int, int, Time, int);
 void	owm_menu_forget(struct client *);
 int	owm_menu_event(XEvent *);

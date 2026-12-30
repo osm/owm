@@ -82,6 +82,7 @@ int			state(Window window, const char *name);
 int			count_clients(void);
 Window			parent_of(Window window);
 XWindowAttributes	attributes(Window window);
+XSizeHints		size_hints(Window window);
 int			stack_position(Window window);
 int			received_protocol(Window w, const char *protocol);
 void			message(Window window, const char *name, long a, long b,
