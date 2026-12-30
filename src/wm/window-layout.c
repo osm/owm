@@ -14,17 +14,24 @@ struct tile {
 struct preset {
 	const char	*label;
 	int		count;
+	int		columns;
 	int		(*plan)(struct tile *);
 };
 
 static int	init_tile(struct tile *, struct client *);
 static int	collect_tiles(int, struct tile *, int);
 static int	fit_tile(struct tile *, int, int);
+static int	equal_grid(struct tile *, int, int);
 static int	large_left(struct tile *);
 static int	layout(int, int, int);
 
-/* Each preset receives exactly count windows in taskbar order. */
-static const struct preset presets[] = {{"Main terminals", 3, large_left}};
+/* Use equal cells in taskbar order unless a preset supplies its own plan. */
+static const struct preset presets[] = {
+	{"Side by side", 2, 2, NULL},
+	{"Top and bottom", 2, 1, NULL},
+	{"Main terminals", 3, 0, large_left},
+	{"2x2 grid", 4, 2, NULL},
+};
 
 static int
 init_tile(struct tile *t, struct client *c)
@@ -95,6 +102,41 @@ fit_tile(struct tile *t, int width, int height)
 }
 
 static int
+equal_grid(struct tile *tiles, int count, int columns)
+{
+	int gap, width, height, frameh, rows, i;
+
+	gap = wm.config.position_gap;
+	width = wm.width - gap;
+	height = desktop_work_height() - gap;
+	frameh = window_frame_top() + BORDER;
+	rows = count / columns;
+
+	for (i = 0; i < count; i++) {
+		struct tile *t = &tiles[i];
+		int col, row, right, bottom;
+
+		/* Share boundaries to avoid losing pixels to rounding. */
+		col = i % columns;
+		row = i / columns;
+		t->g.x = gap + col * width / columns;
+		t->g.y = gap + row * height / rows;
+		right = (col + 1) * width / columns - 2 * BORDER;
+		bottom = (row + 1) * height / rows - frameh;
+		if (!fit_tile(t, right - t->g.x, bottom - t->g.y))
+			return 0;
+
+		/* Leave spare pixels from resize increments between cells. */
+		if (col && col == columns - 1)
+			t->g.x = right - t->g.w;
+		if (row && row == rows - 1)
+			t->g.y = bottom - t->g.h;
+	}
+
+	return 1;
+}
+
+static int
 large_left(struct tile *tiles)
 {
 	struct tile *left = &tiles[0], *top = &tiles[1], *bottom = &tiles[2];
@@ -155,8 +197,14 @@ layout(int desktop, int index, int apply)
 	int i, fits;
 
 	tiles = allocate_array(preset->count, sizeof(*tiles));
-	fits = collect_tiles(desktop, tiles, preset->count) &&
-		preset->plan(tiles);
+	fits = collect_tiles(desktop, tiles, preset->count);
+	if (fits) {
+		if (preset->plan != NULL)
+			fits = preset->plan(tiles);
+		else
+			fits = equal_grid(
+				tiles, preset->count, preset->columns);
+	}
 	if (fits && apply)
 		for (i = 0; i < preset->count; i++)
 			window_client_place(tiles[i].client, tiles[i].g);

@@ -35,6 +35,7 @@ static const struct {
 	{"position-window", test_position_window},
 	{"arrange-terminals", test_arrange_terminals},
 	{"window-layout", test_window_layout},
+	{"grid-layouts", test_grid_layouts},
 	{"fullscreen", test_fullscreen},
 	{"maximize-transitions", test_maximize_transitions},
 	{"icons", test_icons},

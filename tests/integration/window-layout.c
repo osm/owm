@@ -1,14 +1,24 @@
 #include "cases.h"
 #include "harness.h"
 
-static void	pager_arrange(int, int);
+enum preset {
+	SIDE_BY_SIDE,
+	TOP_AND_BOTTOM,
+	MAIN_TERMINALS,
+	GRID,
+	PRESET_COUNT
+};
+
+static void	pager_arrange(int, enum preset, int);
+static Window	open_tile(const char *);
+static void	check_frame(Window, int, int, int, int);
 static void	check_terminal_layout(Window, Window, Window, int);
 
 static void
-pager_arrange(int index, int enabled)
+pager_arrange(int index, enum preset preset, int enabled)
 {
 	XWindowAttributes bar, menu;
-	int x;
+	int x, row;
 
 	bar = attributes(taskbar_window());
 	x = 4 + index * PAGER_CELL_WIDTH + PAGER_CELL_WIDTH / 2;
@@ -19,12 +29,89 @@ pager_arrange(int index, int enabled)
 	CHECK(menu.y + menu.height == bar.y);
 	if (enabled)
 		screenshot("pager-menu");
-	click(x, bar.y - 12);
+	/* One title row, a separator and the preset rows. */
+	row = (menu.height - 13) / (PRESET_COUNT + 1);
+	click(x, menu.y + 10 + (1 + preset) * row + row / 2);
 	if (!enabled) {
 		CHECK(named_popup("owm pager menu"));
 		shortcut(XK_Escape, 0);
 	}
 	WAIT(!named_popup("owm pager menu"));
+}
+
+static Window
+open_tile(const char *name)
+{
+	Window window;
+
+	window = make_window(name, name, 0);
+	XDeleteProperty(dpy, window, XA_WM_NORMAL_HINTS);
+	XMapWindow(dpy, window);
+
+	return window;
+}
+
+static void
+check_frame(Window window, int x, int y, int right, int bottom)
+{
+	XWindowAttributes frame = attributes(parent_of(window));
+
+	CHECK(frame.x == x && frame.y == y);
+	CHECK(frame.x + frame.width == right);
+	CHECK(frame.y + frame.height == bottom);
+}
+
+void
+test_grid_layouts(void)
+{
+	const int gap = 11;
+	Window first, second, third, fourth;
+	XSizeHints hints = {0};
+	int right, bottom, x, y;
+
+	write_config("restore_session = false\n"
+		"taskbar_hide_single_desktop = false\n"
+		"position_gap = %d\n",
+		gap);
+	start_wm();
+	right = attributes(root).width - gap;
+	bottom = attributes(taskbar_window()).y - gap;
+	x = right / 2;
+	y = bottom / 2;
+	first = open_tile("Editor");
+	second = open_tile("Browser");
+	WAIT(count_clients() == 2);
+
+	pager_arrange(0, SIDE_BY_SIDE, 1);
+	check_frame(first, gap, gap, x, bottom);
+	check_frame(second, x + gap, gap, right, bottom);
+
+	pager_arrange(0, TOP_AND_BOTTOM, 1);
+	check_frame(first, gap, gap, right, y);
+	check_frame(second, gap, y + gap, right, bottom);
+
+	/* If the second window cannot fit, neither window should move. */
+	hints.flags = PMinSize;
+	hints.min_width = x + 1;
+	hints.min_height = 1;
+	XSetWMNormalHints(dpy, second, &hints);
+	pager_arrange(0, SIDE_BY_SIDE, 0);
+	check_frame(first, gap, gap, right, y);
+	check_frame(second, gap, y + gap, right, bottom);
+	XDeleteProperty(dpy, second, XA_WM_NORMAL_HINTS);
+
+	third = open_tile("Chat");
+	WAIT(count_clients() == 3);
+	pager_arrange(0, SIDE_BY_SIDE, 0);
+	pager_arrange(0, GRID, 0);
+	fourth = open_tile("Notes");
+	WAIT(count_clients() == 4);
+	pager_arrange(0, GRID, 1);
+	check_frame(first, gap, gap, x, y);
+	check_frame(second, x + gap, gap, right, y);
+	check_frame(third, gap, y + gap, x, bottom);
+	check_frame(fourth, x + gap, y + gap, right, bottom);
+	stop_wm();
 }
 
 static void
@@ -61,8 +148,10 @@ void
 test_arrange_terminals(void)
 {
 	Window other, extra, left, top, bottom;
+	XWindowAttributes a, b;
 	XSizeHints hints = {0};
 	pid_t first, second, third;
+	int spare;
 
 	write_config("restore_session = false\n"
 		"position_gap = 13\n"
@@ -79,7 +168,18 @@ test_arrange_terminals(void)
 	WAIT((left = find_instance("main")) != None);
 	second = start_xterm("misc", "Misc");
 	WAIT((top = find_instance("misc")) != None);
-	pager_arrange(1, 0);
+	pager_arrange(1, MAIN_TERMINALS, 0);
+
+	/* Keep the outside edges aligned after rounding to whole columns. */
+	pager_arrange(1, SIDE_BY_SIDE, 1);
+	a = attributes(parent_of(left));
+	b = attributes(parent_of(top));
+	CHECK(a.x == 13 && a.y == 13 && b.y == 13);
+	CHECK(b.x + b.width == attributes(root).width - 13);
+	CHECK(a.height == b.height);
+	spare = b.x - a.x - a.width - 13;
+	CHECK(spare >= 0 && spare < 2 * size_hints(top).width_inc);
+	screenshot("side-by-side");
 
 	/* An impossible 80x24 must leave all three windows untouched. */
 	extra = make_window("terminal", "Limited terminal", 0);
@@ -91,14 +191,14 @@ test_arrange_terminals(void)
 	XSetWMNormalHints(dpy, extra, &hints);
 	XMapWindow(dpy, extra);
 	WAIT(count_clients() == 4);
-	pager_arrange(1, 0);
-	CHECK(attributes(parent_of(left)).x != 13);
+	pager_arrange(1, MAIN_TERMINALS, 0);
+	CHECK(attributes(parent_of(left)).width == a.width);
 
 	third = start_xterm("shell", "Shell");
 	WAIT((bottom = find_instance("shell")) != None);
 	/* Four eligible windows make the three-window preset ambiguous. */
 	XDeleteProperty(dpy, extra, XA_WM_NORMAL_HINTS);
-	pager_arrange(1, 0);
+	pager_arrange(1, MAIN_TERMINALS, 0);
 	message(extra, "WM_CHANGE_STATE", IconicState, 0, 0);
 	WAIT(state(extra, "_NET_WM_STATE_HIDDEN"));
 	message(top, "_NET_WM_STATE", 1, atom("_NET_WM_STATE_MAXIMIZED_VERT"),
@@ -106,7 +206,7 @@ test_arrange_terminals(void)
 	WAIT(state(top, "_NET_WM_STATE_MAXIMIZED_VERT"));
 
 	/* Desktop 03 is the second pager button while 02 is empty. */
-	pager_arrange(1, 1);
+	pager_arrange(1, MAIN_TERMINALS, 1);
 	WAIT(!state(top, "_NET_WM_STATE_MAXIMIZED_VERT"));
 	check_terminal_layout(left, top, bottom, 13);
 	CHECK(state(extra, "_NET_WM_STATE_HIDDEN"));
@@ -119,7 +219,7 @@ test_arrange_terminals(void)
 	WAIT(attributes(parent_of(bottom)).x == 30);
 	click(15, attributes(taskbar_window()).y + 10);
 	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == other);
-	pager_arrange(1, 1);
+	pager_arrange(1, MAIN_TERMINALS, 1);
 	check_terminal_layout(left, top, bottom, 13);
 	CHECK(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 0);
 	CHECK(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == other);
@@ -163,7 +263,7 @@ test_window_layout(void)
 	WAIT(count_clients() == 4);
 	original = attributes(parent_of(dialog));
 
-	pager_arrange(0, 1);
+	pager_arrange(0, MAIN_TERMINALS, 1);
 	left = attributes(parent_of(main));
 	top = attributes(parent_of(upper));
 	bottom = attributes(parent_of(lower));
@@ -183,7 +283,7 @@ test_window_layout(void)
 
 	/* The lower window now uses a grid. The browser shares its width. */
 	XSetWMNormalHints(dpy, lower, &grid);
-	pager_arrange(0, 1);
+	pager_arrange(0, MAIN_TERMINALS, 1);
 	CHECK(attributes(lower).width == grid.base_width + 80 * grid.width_inc);
 	CHECK(attributes(lower).height ==
 		grid.base_height + 24 * grid.height_inc);
