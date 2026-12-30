@@ -81,6 +81,7 @@ test_config_file(void)
 	assert(config.titlebar_style == TITLEBAR_TAB);
 	assert(config.titlebar_height == 16);
 	assert(config.desktops == 8);
+	assert(config.app_desktop_count == 0);
 	assert(config.position_gap == 10);
 	owm_config_bindings_free(&config);
 	memset(&config, 0, sizeof(config));
@@ -96,8 +97,12 @@ test_config_file(void)
 	"desktop_icon = \"terminal | Terminal | xterm | \"\n"
 	"font = \"fixed\"\n"
 	"titlebar_style = \"classic\"\n"
-	"titlebar_style = \"invalid\"\n"
+	"titlebar_style = \"invalid\"\n",
+		file);
+	fputs("app_desktop = \" skipped | 4 \"\n"
+	"app_desktop = \" io.github.ezQuake | 3 \"\n"
 	"desktops = 3\n"
+	"app_desktop = \"work|1\"\n"
 	"position_gap = 0\n"
 	"position_gap = -1\n"
 	"taskbar_hide_empty_desktops = false\n"
@@ -110,6 +115,17 @@ test_config_file(void)
 	assert(config.taskbar_height == TASKBAR_BASE_HEIGHT);
 	assert(config.titlebar_style == TITLEBAR_CLASSIC);
 	assert(config.desktops == 3 && !strcmp(config.font, "fixed"));
+	assert(config.app_desktop_count == 2);
+	assert(!strcmp(config.app_desktops[0].name, "io.github.ezQuake"));
+	assert(config.app_desktops[0].desktop == 3);
+	assert(!strcmp(config.app_desktops[1].name, "work"));
+	assert(config.app_desktops[1].desktop == 1);
+	assert(!owm_config_app_desktop(&config, " | 1"));
+	assert(!owm_config_app_desktop(&config, "name"));
+	assert(!owm_config_app_desktop(&config, "name | 0"));
+	assert(!owm_config_app_desktop(&config, "name | 9"));
+	assert(!owm_config_app_desktop(&config, "name | 1 | 2"));
+	assert(config.app_desktop_count == 2);
 	assert(config.position_gap == 0);
 	assert(!config.taskbar_hide_empty_desktops);
 	assert(!config.taskbar_hide_single_desktop);

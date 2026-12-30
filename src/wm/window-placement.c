@@ -51,6 +51,25 @@ window_placement_eligible(const struct client *c)
 		(*c->class_name != '\0' || *c->instance != '\0');
 }
 
+int
+window_placement_desktop(const struct client *c)
+{
+	int i;
+
+	/* SDL can set WM_TRANSIENT_FOR to the root on a normal game window. */
+	if ((c->transient && c->transient != wm.root) || c->dialog ||
+		!window_client_is_task(c) || c->desktop == -1)
+		return -1;
+	for (i = wm.config.app_desktop_count - 1; i >= 0; i--) {
+		const struct app_desktop *rule = &wm.config.app_desktops[i];
+
+		if (window_client_matches(c, rule->name))
+			return rule->desktop - 1;
+	}
+
+	return -1;
+}
+
 static struct window_position **
 find_position(const struct client *c)
 {

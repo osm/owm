@@ -20,6 +20,7 @@ void	test_run_unicode(void);
 void	test_focus_cycle(void);
 void	test_transient_stacking(void);
 void	test_desktops_and_keys(void);
+void	test_app_desktop(void);
 void	test_shortcuts(void);
 void	test_titlebar_clicks(void);
 void	test_titlebar_tabs(void);

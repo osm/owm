@@ -4,6 +4,71 @@
 static void	open_desktop_submenu(void);
 
 void
+test_app_desktop(void)
+{
+	Window parent, dialog, game, work;
+	XClassHint klass = {"ezq", "io.github.ezQuake"};
+
+	write_config("desktops = 4\n"
+		"app_desktop = \"work | 2\"\n"
+		"app_desktop = \"ezq | 3\"\n"
+		"app_desktop = \"io.github.ezquake | 4\"\n");
+	start_wm();
+	parent = make_window("workshop", "work", 0);
+	XMapWindow(dpy, parent);
+	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == parent);
+	CHECK(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 0);
+
+	/* A matching dialog still belongs to its parent. */
+	dialog = make_window("work", "Preferences", 0);
+	XSetTransientForHint(dpy, dialog, parent);
+	XMapWindow(dpy, dialog);
+	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == dialog);
+	CHECK(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 0);
+	CHECK(value(dialog, "_NET_WM_DESKTOP", XA_CARDINAL) == 0);
+	XDestroyWindow(dpy, dialog);
+
+	/* ezQuake's SDL window names the root as its transient parent. */
+	game = make_window("ezq", "Game", 0);
+	XSetClassHint(dpy, game, &klass);
+	XSetTransientForHint(dpy, game, root);
+	XMapWindow(dpy, game);
+	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == game);
+	CHECK(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 3);
+	CHECK(value(game, "_NET_WM_DESKTOP", XA_CARDINAL) == 3);
+	CHECK(attributes(parent_of(parent)).map_state == IsUnmapped);
+
+	work = make_window("work", "Editor", 0);
+	XMapWindow(dpy, work);
+	WAIT(value(root, "_NET_ACTIVE_WINDOW", XA_WINDOW) == work);
+	CHECK(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 1);
+	CHECK(value(work, "_NET_WM_DESKTOP", XA_CARDINAL) == 1);
+
+	/* Manual placement survives adoption and a saved session relaunch. */
+	message(work, "_NET_WM_DESKTOP", 2, 0, 0);
+	WAIT(value(work, "_NET_WM_DESKTOP", XA_CARDINAL) == 2);
+	XDestroyWindow(dpy, game);
+	XDestroyWindow(dpy, parent);
+	WAIT(count_clients() == 1);
+	stop_wm();
+	start_wm();
+	WAIT(count_clients() == 1);
+	CHECK(value(work, "_NET_WM_DESKTOP", XA_CARDINAL) == 2);
+	CHECK(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 1);
+	save_session();
+	stop_wm();
+	XDestroyWindow(dpy, work);
+	XSync(dpy, False);
+	start_wm();
+	WAIT((work = find_instance("work")) != None);
+	CHECK(value(work, "_NET_WM_DESKTOP", XA_CARDINAL) == 2);
+	CHECK(value(root, "_NET_CURRENT_DESKTOP", XA_CARDINAL) == 1);
+	message(work, "_NET_CLOSE_WINDOW", CurrentTime, 0, 0);
+	WAIT(count_clients() == 0);
+	stop_wm();
+}
+
+void
 test_desktops_and_keys(void)
 {
 	unsigned long *areas = NULL, n;

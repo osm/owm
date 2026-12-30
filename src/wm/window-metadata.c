@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "memory.h"
 #include "wm.h"
@@ -53,6 +54,15 @@ refresh_class(struct client *c)
 		XFree(hint.res_name);
 	if (hint.res_class != NULL)
 		XFree(hint.res_class);
+}
+
+int
+window_client_matches(const struct client *c, const char *name)
+{
+	return *name != '\0' &&
+		((c->instance != NULL && strcasecmp(c->instance, name) == 0) ||
+			(c->class_name != NULL &&
+				strcasecmp(c->class_name, name) == 0));
 }
 
 static void

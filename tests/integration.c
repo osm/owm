@@ -19,6 +19,7 @@ static const struct {
 	{"focus-cycle", test_focus_cycle},
 	{"transient-stacking", test_transient_stacking},
 	{"desktops-and-keys", test_desktops_and_keys},
+	{"app-desktop", test_app_desktop},
 	{"shortcuts", test_shortcuts},
 	{"titlebar-clicks", test_titlebar_clicks},
 	{"titlebar-tabs", test_titlebar_tabs},

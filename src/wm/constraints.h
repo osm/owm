@@ -3,6 +3,7 @@
 
 #define MAX_TEXT 65536
 #define MAX_DESKTOPS 8
+#define MAX_APP_DESKTOPS 64
 #define MAX_BINDINGS 128
 #define MAX_MENU_ITEMS 32
 #define MAX_DESKTOP_ICONS 64

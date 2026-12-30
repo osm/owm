@@ -162,6 +162,37 @@ valid_label(const char *label)
 }
 
 int
+owm_config_app_desktop(struct config *config, const char *text)
+{
+	struct app_desktop *rule = NULL;
+	char *copy = NULL, *divider = NULL, *name = NULL;
+	int desktop;
+
+	if (config->app_desktop_count == MAX_APP_DESKTOPS)
+		return 0;
+	copy = copy_string(text);
+	divider = strchr(copy, '|');
+	if (divider == NULL) {
+		free(copy);
+		return 0;
+	}
+	*divider++ = '\0';
+	name = trim(copy);
+	rule = &config->app_desktops[config->app_desktop_count];
+	if (!valid_label(name) || strlen(name) >= sizeof(rule->name) ||
+		!parse_integer(divider, 1, MAX_DESKTOPS, &desktop)) {
+		free(copy);
+		return 0;
+	}
+	string_copy(rule->name, name, sizeof(rule->name));
+	rule->desktop = desktop;
+	config->app_desktop_count++;
+	free(copy);
+
+	return 1;
+}
+
+int
 owm_config_menu_item(struct config *config, const char *text)
 {
 	struct menu_item *item = NULL;

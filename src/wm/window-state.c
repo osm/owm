@@ -326,8 +326,20 @@ restore_placement(struct client *c)
 	if (saved != NULL)
 		XFree(saved);
 	c->restore = c->g;
-	if (!owm_session_match(c) && !had_geometry && !wm.scanning)
+	if (!owm_session_match(c) && !had_geometry && !wm.scanning) {
+		int desktop;
+
 		window_placement_get(c, &c->g.x, &c->g.y);
+		desktop = window_placement_desktop(c);
+		if (desktop >= 0) {
+			c->desktop = desktop;
+			/*
+			 * Switch before the frame is mapped and receives focus.
+			 */
+			if (!c->minimized)
+				desktop_switch(desktop, CurrentTime);
+		}
+	}
 
 	if (c->order >= wm.next_order)
 		wm.next_order = c->order + 1;

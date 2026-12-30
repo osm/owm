@@ -1,6 +1,5 @@
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include "builtin-icons.h"
 #include "memory.h"
@@ -29,7 +28,6 @@ static int		 select_icon(const unsigned long *, unsigned long,
 static unsigned char	*decode_icon(const struct icon_image *);
 static Pixmap		 net_icon(struct client *);
 static Pixmap		 legacy_icon(struct client *);
-static int		 matches(const struct client *, const char *);
 static Pixmap		 configured_icon(struct client *);
 
 static Pixmap
@@ -233,15 +231,6 @@ legacy_icon(struct client *c)
 	return result;
 }
 
-static int
-matches(const struct client *c, const char *name)
-{
-	return *name != '\0' &&
-		((c->instance != NULL && strcasecmp(c->instance, name) == 0) ||
-			(c->class_name != NULL &&
-				strcasecmp(c->class_name, name) == 0));
-}
-
 static Pixmap
 configured_icon(struct client *c)
 {
@@ -260,8 +249,9 @@ configured_icon(struct client *c)
 
 		base = strrchr(command, '/');
 
-		if (!matches(c, icon->id) &&
-			!matches(c, (base != NULL) ? base + 1 : command))
+		if (!window_client_matches(c, icon->id) &&
+			!window_client_matches(
+				c, base != NULL ? base + 1 : command))
 			continue;
 
 		if (*icon->image != '/') {

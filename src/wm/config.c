@@ -72,6 +72,19 @@ config_option(
 		return parse_integer(value, 1, MAX_DESKTOPS, &c->desktops);
 	}
 
+	if (strcmp(key, "app_desktop") == 0) {
+		char *rule = NULL;
+
+		*expected = "expected \"class or instance | desktop\"";
+		rule = decode_string(value);
+		if (rule == NULL)
+			return 0;
+		ok = owm_config_app_desktop(c, rule);
+		free(rule);
+
+		return ok;
+	}
+
 	if (strcmp(key, "double_click_ms") == 0) {
 		*expected = "expected 100–1000 milliseconds";
 		return parse_integer(value, 100, 1000, &c->double_click_ms);
@@ -298,7 +311,7 @@ static void
 config_read(struct config *c, FILE *file, const char *path)
 {
 	struct settings_reader reader = {0};
-	int status;
+	int i, kept, status;
 
 	while ((status = settings_read_line(&reader, file)) > 0) {
 		int ok = 0;
@@ -324,6 +337,21 @@ config_read(struct config *c, FILE *file, const char *path)
 	if (status < 0)
 		warn("%s:%u: cannot read config", path, reader.line_number);
 	settings_reader_free(&reader);
+
+	/* The desktop count can appear after the rules. */
+	kept = 0;
+	for (i = 0; i < c->app_desktop_count; i++) {
+		const struct app_desktop *rule = &c->app_desktops[i];
+
+		if (rule->desktop > c->desktops) {
+			warnx("%s: app_desktop: %s needs desktop %d, only %d "
+			"configured",
+				path, rule->name, rule->desktop, c->desktops);
+			continue;
+		}
+		c->app_desktops[kept++] = *rule;
+	}
+	c->app_desktop_count = kept;
 }
 
 int

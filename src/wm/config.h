@@ -28,6 +28,11 @@ struct menu_item {
 	char	action[2048];
 };
 
+struct app_desktop {
+	char	name[256];
+	int	desktop; /* One based, as in the config file. */
+};
+
 struct desktop_icon {
 	char	id[64];
 	char	label[128];
@@ -69,6 +74,9 @@ struct config {
 	struct menu_item	menu[MAX_MENU_ITEMS];
 	int			menu_count;
 
+	struct app_desktop	app_desktops[MAX_APP_DESKTOPS];
+	int			app_desktop_count;
+
 	struct desktop_icon	icons[MAX_DESKTOP_ICONS];
 	int			icon_count;
 };
@@ -83,5 +91,6 @@ void	owm_config_bindings_free(struct config *);
 void	owm_config_menu_defaults(struct config *);
 int	owm_config_menu_item(struct config *, const char *);
 int	owm_config_icon(struct config *, const char *);
+int	owm_config_app_desktop(struct config *, const char *);
 
 #endif

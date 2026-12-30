@@ -133,6 +133,7 @@ void		 window_client_unmanage(struct client *, int);
 void		 window_client_refresh(struct client *);
 int		 window_client_refresh_property(struct client *, Atom);
 void		 window_client_refresh_title(struct client *);
+int		 window_client_matches(const struct client *, const char *);
 
 void	window_client_close(struct client *, Time);
 int	window_client_is_task(const struct client *);
@@ -141,6 +142,8 @@ void	window_client_cleanup(void);
 void	window_placement_load(void);
 void	window_placement_free(void);
 int	window_placement_eligible(const struct client *);
+/* Return the zero-based launch desktop, or -1 if no rule applies. */
+int	window_placement_desktop(const struct client *);
 /* Get a saved frame origin without changing live placement. */
 int	window_placement_get(const struct client *, int *, int *);
 int	window_placement_save(const struct client *, int);

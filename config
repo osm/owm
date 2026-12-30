@@ -17,6 +17,10 @@ resize_step = 10
 position_gap = 10
 focus_follows_mouse = true
 
+# Open a new application window on a desktop and switch to it.
+# Match either WM_CLASS string from xprop WM_CLASS. Last match wins.
+# app_desktop = "io.github.ezQuake | 4"
+
 # Window actions
 bind = "Super+m window_minimize"
 bind = "Super+Shift+m window_maximize"
